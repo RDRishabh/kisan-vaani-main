@@ -204,19 +204,28 @@ export default function WhatsAppClient() {
 
   // ---- load / persist thread in sessionStorage ----
   useEffect(() => {
-    let initial: Msg[] = [];
-    try {
-      const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved) initial = JSON.parse(saved) as Msg[];
-    } catch {
-      /* ignore */
-    }
-    if (initial.length === 0) {
-      initial = [{ id: uid(), dir: "in", kind: "text", text: GREETING, time: fmtTime() }];
-    }
-    setMsgs(initial);
-    setLoaded(true);
-    setSmsTime(fmtTime());
+    let cancelled = false;
+    // Defer so hydration state is not set synchronously in the effect body.
+    const t = window.setTimeout(() => {
+      if (cancelled) return;
+      let initial: Msg[] = [];
+      try {
+        const saved = sessionStorage.getItem(STORAGE_KEY);
+        if (saved) initial = JSON.parse(saved) as Msg[];
+      } catch {
+        /* ignore */
+      }
+      if (initial.length === 0) {
+        initial = [{ id: uid(), dir: "in", kind: "text", text: GREETING, time: fmtTime() }];
+      }
+      setMsgs(initial);
+      setLoaded(true);
+      setSmsTime(fmtTime());
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
   }, []);
 
   useEffect(() => {

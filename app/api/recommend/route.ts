@@ -218,12 +218,12 @@ function buildPrompt(
 
   const shcLines = ctx.shc
     ? [
-      "FARMER'S SOIL HEALTH CARD (manual entry — overrides satellite):",
-      ctx.shc.ph != null ? `  pH ${ctx.shc.ph}` : null,
-      ctx.shc.n != null ? `  N ${ctx.shc.n} kg/ha` : null,
-      ctx.shc.p != null ? `  P ${ctx.shc.p} kg/ha` : null,
-      ctx.shc.k != null ? `  K ${ctx.shc.k} kg/ha` : null,
-    ].filter(Boolean)
+        "FARMER'S SOIL HEALTH CARD (manual entry — overrides satellite):",
+        ctx.shc.ph != null ? `  pH ${ctx.shc.ph}` : null,
+        ctx.shc.n != null ? `  N ${ctx.shc.n} kg/ha` : null,
+        ctx.shc.p != null ? `  P ${ctx.shc.p} kg/ha` : null,
+        ctx.shc.k != null ? `  K ${ctx.shc.k} kg/ha` : null,
+      ].filter(Boolean)
     : [];
 
   const w = profile.weather;

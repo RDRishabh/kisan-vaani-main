@@ -42,8 +42,25 @@ export default function AlertsPanel({ district, onCompose }: {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/alerts", { signal: AbortSignal.timeout(12000) });
+        if (!res.ok) throw new Error(`alerts ${res.status}`);
+        const json = (await res.json()) as AlertsResponse;
+        if (!Array.isArray(json.alerts)) throw new Error("bad shape");
+        if (!cancelled) setData(json);
+      } catch (err) {
+        console.error("alerts fetch failed, using cached scan", err);
+        if (!cancelled) setData(CACHED_ALERTS);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const alerts = (data?.alerts ?? []).filter((a) => district === "All districts" || a.district === district);
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LayoutDashboard, CloudSun, Bug, Ticket, Megaphone, Users, ArrowLeft, Sprout, type LucideIcon } from "lucide-react";
 
 export type OpsTab = "overview" | "alerts" | "outbreaks" | "escalations" | "broadcasts" | "registry";
@@ -56,13 +57,13 @@ export default function Sidebar({ tab, onTab, badges }: {
       </nav>
 
       <div className="border-t border-slate-200 p-2">
-        <a
+        <Link
           href="/"
           className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           Farmer site
-        </a>
+        </Link>
         <p className="px-2.5 pb-1 pt-1.5 text-[10px] leading-relaxed text-slate-400">
           Escalation network: 10,778 AP RSKs · 2,601 TS AEO clusters · 731 KVKs · KCC 1800-180-1551
         </p>

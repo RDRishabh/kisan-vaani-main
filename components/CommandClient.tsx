@@ -189,7 +189,16 @@ export default function CommandClient() {
         </main>
       </div>
 
-      <BroadcastComposer target={composeTarget} onClose={() => setComposeTarget(null)} onSend={queueBroadcast} />
+      <BroadcastComposer
+        key={
+          composeTarget
+            ? `${composeTarget.kind}:${composeTarget.district}:${composeTarget.title}`
+            : "closed"
+        }
+        target={composeTarget}
+        onClose={() => setComposeTarget(null)}
+        onSend={queueBroadcast}
+      />
 
       {toast && (
         <div className="rise fixed bottom-5 left-1/2 z-50 -translate-x-1/2" role="status" aria-live="polite">

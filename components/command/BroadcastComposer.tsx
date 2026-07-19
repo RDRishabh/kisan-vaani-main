@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { X, Send, Users, MapPin, LoaderCircle } from "lucide-react";
 import { nf } from "./ui";
 
@@ -21,18 +21,10 @@ export default function BroadcastComposer({ target, onClose, onSend }: {
   onClose: () => void;
   onSend: (payload: { target: ComposeTarget; message: string; channels: string[] }) => void;
 }) {
-  const [message, setMessage] = useState("");
+  // Parent remounts via key when target changes, so initial state is enough.
+  const [message, setMessage] = useState(target?.message ?? "");
   const [channels, setChannels] = useState<Record<string, boolean>>({ "Voice call": true, SMS: true, WhatsApp: false });
   const [step, setStep] = useState<"edit" | "confirm" | "sending">("edit");
-
-  // re-seed local state whenever a new target opens
-  useEffect(() => {
-    if (target) {
-      setMessage(target.message);
-      setChannels({ "Voice call": true, SMS: true, WhatsApp: false });
-      setStep("edit");
-    }
-  }, [target]);
 
   if (!target) return null;
 
