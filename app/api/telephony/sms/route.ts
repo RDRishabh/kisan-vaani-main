@@ -5,6 +5,7 @@
 
 import type { NextRequest } from "next/server";
 import { logQuery } from "@/lib/db";
+import { getAdvisoryCopy } from "@/lib/advisory-i18n";
 import {
   escapeXml,
   forbiddenTwiml,
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
   const body = (params.Body ?? "").trim();
   if (!body) {
     return twiml(
-      `<Message>${escapeXml("किसानवाणी: फसल का नाम और समस्या लिखकर भेजें। उदाहरण: KAPAS PILA PATTA")}</Message>`,
+      `<Message>${escapeXml(getAdvisoryCopy("hi").smsEmptyBody)}</Message>`,
     );
   }
 

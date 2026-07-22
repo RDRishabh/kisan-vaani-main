@@ -3,22 +3,21 @@ import {
   composeSmsAdvisoryReply,
   followupPrompt,
   isOtherOptionChoice,
-  IVR_ASK_FREEFORM,
-  IVR_REPEAT_HINT,
+  needsProblemDescription,
+  resolveEffectiveLang,
   resolveOptionChoice,
   runAdvisoryTurn,
-  SMS_ASK_FREEFORM,
   withIvrRepeatHint,
   type AdvisoryMessage,
   type AdvisoryPhase,
 } from "@/lib/advisory-flow";
+import { getAdvisoryCopy } from "@/lib/advisory-i18n";
 import { logQuery } from "@/lib/db";
 import {
   extractPlaceFromWeatherQuery,
   isMandiIntent,
   isWeatherIntent,
-  SMS_ASK_WEATHER_DISTRICT,
-  IVR_ASK_WEATHER_DISTRICT,
+  weatherAsk,
 } from "@/lib/helpline-intent";
 import { handleMandiInput, mandiEntryMenu, type MandiMenuHandlerResult } from "@/lib/mandi-handler";
 import {
@@ -51,18 +50,22 @@ async function mandiPriceResponse(
   district: string,
   state: string,
   channel: "ivr" | "sms",
+  lang: string,
 ): Promise<{ text: string; source: string; phase: "followup"; options: string[] }> {
+  const effectiveLang = resolveEffectiveLang(lang);
   const { text: priceText, source } = await fetchMandiPriceText(
     commodity,
     state,
     appBaseUrl(req),
     30_000,
     district,
+    effectiveLang,
   );
-  const follow = followupPrompt(channel);
+  const copy = getAdvisoryCopy(effectiveLang);
+  const follow = followupPrompt(channel, effectiveLang);
   const text =
     channel === "ivr"
-      ? `${priceText}\n\n${IVR_REPEAT_HINT}\n\n${follow.text}`
+      ? `${priceText}\n\n${copy.ivrRepeatHint}\n\n${follow.text}`
       : `${priceText}\n\n${follow.text}`;
   return { text, source, phase: "followup", options: follow.options ?? [] };
 }
@@ -70,8 +73,9 @@ async function mandiPriceResponse(
 function mandiMenuResponse(
   result: MandiMenuHandlerResult,
   channel: "ivr" | "sms",
+  lang: string,
 ) {
-  const text = channel === "ivr" ? withIvrRepeatHint(result.text) : result.text;
+  const text = channel === "ivr" ? withIvrRepeatHint(result.text, lang) : result.text;
   return NextResponse.json({
     text,
     source: "data.gov.in",
@@ -87,31 +91,33 @@ async function weatherResponse(
   channel: "ivr" | "sms",
   lang: string,
 ): Promise<NextResponse> {
-  const follow = followupPrompt(channel);
+  const effectiveLang = resolveEffectiveLang(lang);
+  const copy = getAdvisoryCopy(effectiveLang);
+  const follow = followupPrompt(channel, effectiveLang);
   if (!openWeatherApiKey()) {
-    const text =
-      channel === "ivr"
-        ? withIvrRepeatHint("मौसम सेवा अभी उपलब्ध नहीं है।")
-        : "मौसम सेवा अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।";
+    const unavailable =
+      channel === "ivr" ? copy.weatherServiceUnavailable : copy.weatherUnavailable;
+    const text = channel === "ivr" ? withIvrRepeatHint(unavailable, effectiveLang) : unavailable;
     return NextResponse.json({
-      text: channel === "sms" ? `${text}\n\n${follow.text}` : `${text}\n\n${IVR_REPEAT_HINT}\n\n${follow.text}`,
+      text: channel === "sms" ? `${text}\n\n${follow.text}` : `${text}\n\n${copy.ivrRepeatHint}\n\n${follow.text}`,
       source: "cached",
       phase: "followup",
       options: follow.options ?? [],
+      lang: effectiveLang,
     });
   }
 
   try {
     const weather = await fetchOpenWeatherSmart(place);
     const advice =
-      lang === "en" ? formatWeatherAdvisoryEn(weather) : formatWeatherAdvisoryHi(weather);
+      effectiveLang === "en" ? formatWeatherAdvisoryEn(weather) : formatWeatherAdvisoryHi(weather);
     const text =
       channel === "ivr"
-        ? `${advice}\n\n${IVR_REPEAT_HINT}\n\n${follow.text}`
+        ? `${advice}\n\n${copy.ivrRepeatHint}\n\n${follow.text}`
         : `${advice}\n\n${follow.text}`;
     logQuery({
       channel: channel === "sms" ? "sms" : "call",
-      lang,
+      lang: effectiveLang,
       query: `weather ${place}`,
       responseSource: "openweathermap",
     });
@@ -120,15 +126,17 @@ async function weatherResponse(
       source: "openweathermap",
       phase: "followup",
       options: follow.options ?? [],
+      lang: effectiveLang,
     });
   } catch (err) {
     console.error("advisory weather error:", err instanceof Error ? err.message : err);
-    const fail = "मौसम अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।";
+    const fail = copy.weatherUnavailable;
     return NextResponse.json({
-      text: channel === "sms" ? `${fail}\n\n${follow.text}` : withIvrRepeatHint(fail),
+      text: channel === "sms" ? `${fail}\n\n${follow.text}` : withIvrRepeatHint(fail, effectiveLang),
       source: "cached",
       phase: "followup",
       options: follow.options ?? [],
+      lang: effectiveLang,
     });
   }
 }
@@ -157,28 +165,44 @@ export async function POST(req: NextRequest) {
   }
 
   let farmerText = query.trim();
+  const effectiveLang = resolveEffectiveLang(lang);
+  const copy = getAdvisoryCopy(effectiveLang);
 
   if (phase === "followup" && priorOptions?.length) {
     const choice = resolveOptionChoice(farmerText, priorOptions);
-    if (choice && /done|bas|dhanyavaad|thank/i.test(choice)) {
-      return NextResponse.json({
-        text: "किसानवाणी से संपर्क करने के लिए धन्यवाद। कभी भी 1800-180-1551 पर कॉल करें।",
-        source: "gemini",
-        phase: "done",
-        options: [],
-      });
-    }
-    if (choice && /mandi|bhav|price/i.test(choice)) {
-      const entry = mandiEntryMenu(channel);
-      const text = channel === "ivr" ? withIvrRepeatHint(entry.text) : entry.text;
-      return NextResponse.json({
-        text,
-        source: "data.gov.in",
-        phase: "mandi",
-        options: entry.options,
-        mandi: entry.mandi,
-        mandiStep: entry.step,
-      });
+    if (choice) {
+      const idx = priorOptions.indexOf(choice);
+      if (idx === 2 || /done|bas|dhanyavaad|thank/i.test(choice)) {
+        return NextResponse.json({
+          text: copy.thanksDone,
+          source: "gemini",
+          phase: "done",
+          options: [],
+          lang: effectiveLang,
+        });
+      }
+      if (idx === 1 || /mandi|bhav|price/i.test(choice)) {
+        const entry = mandiEntryMenu(channel, effectiveLang);
+        const text = channel === "ivr" ? withIvrRepeatHint(entry.text, effectiveLang) : entry.text;
+        return NextResponse.json({
+          text,
+          source: "data.gov.in",
+          phase: "mandi",
+          options: entry.options,
+          mandi: entry.mandi,
+          mandiStep: entry.step,
+          lang: effectiveLang,
+        });
+      }
+      if (idx === 0 || /aur|krishi|samasy|prashn|fasal|another|crop|problem/i.test(choice)) {
+        return NextResponse.json({
+          text: copy.askCropProblem,
+          source: "gemini",
+          phase: "listening",
+          options: [],
+          lang: effectiveLang,
+        });
+      }
     }
   }
 
@@ -188,7 +212,7 @@ export async function POST(req: NextRequest) {
 
   if (phase === "mandi") {
     const mandi = mandiCtx ?? startMandiContext();
-    const result = handleMandiInput(farmerText, mandi, channel);
+    const result = handleMandiInput(farmerText, mandi, channel, effectiveLang);
 
     if (result.kind === "price") {
       const price = await mandiPriceResponse(
@@ -197,6 +221,7 @@ export async function POST(req: NextRequest) {
         result.district,
         result.state,
         channel,
+        lang,
       );
       logQuery({
         channel: channel === "sms" ? "sms" : "call",
@@ -207,7 +232,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ...price, mandi: undefined, mandiStep: undefined });
     }
 
-    return mandiMenuResponse(result as MandiMenuHandlerResult, channel);
+    return mandiMenuResponse(result as MandiMenuHandlerResult, channel, effectiveLang);
   }
 
   // Free-text weather / mandi — before Gemini (SMS helpline + demo).
@@ -215,18 +240,19 @@ export async function POST(req: NextRequest) {
     const place = extractPlaceFromWeatherQuery(farmerText);
     if (place) return weatherResponse(place, channel, lang);
     const ask =
-      channel === "sms" ? SMS_ASK_WEATHER_DISTRICT : withIvrRepeatHint(IVR_ASK_WEATHER_DISTRICT);
+      channel === "sms" ? weatherAsk("sms", effectiveLang) : withIvrRepeatHint(weatherAsk("ivr", effectiveLang), effectiveLang);
     return NextResponse.json({
       text: ask,
       source: "openweathermap",
       phase: "weather",
       options: [],
+      lang: effectiveLang,
     });
   }
 
   if (isMandiIntent(farmerText)) {
-    const entry = mandiEntryMenu(channel);
-    const text = channel === "ivr" ? withIvrRepeatHint(entry.text) : entry.text;
+    const entry = mandiEntryMenu(channel, effectiveLang);
+    const text = channel === "ivr" ? withIvrRepeatHint(entry.text, effectiveLang) : entry.text;
     return NextResponse.json({
       text,
       source: "data.gov.in",
@@ -237,18 +263,51 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (phase === "clarify" && isOtherOptionChoice(farmerText)) {
-    const ask = channel === "sms" ? SMS_ASK_FREEFORM : withIvrRepeatHint(IVR_ASK_FREEFORM);
+  if (phase === "clarify" && priorOptions?.length) {
+    if (isOtherOptionChoice(farmerText)) {
+      const ask =
+        channel === "sms"
+          ? copy.smsAskFreeform
+          : withIvrRepeatHint(copy.ivrAskFreeform, effectiveLang);
+      return NextResponse.json({
+        text: ask,
+        source: "gemini",
+        phase: "listening",
+        options: [],
+        lang: effectiveLang,
+      });
+    }
+    const choice = resolveOptionChoice(farmerText, priorOptions);
+    if (!choice && farmerText.trim().length < 4) {
+      const reprompt =
+        channel === "sms"
+          ? copy.smsClarifyReprompt
+          : withIvrRepeatHint(copy.ivrClarifyReprompt, effectiveLang);
+      return NextResponse.json({
+        text: reprompt,
+        source: "cached",
+        phase: "clarify",
+        options: priorOptions,
+        lang: effectiveLang,
+      });
+    }
+    if (choice) farmerText = choice;
+  } else if (needsProblemDescription(history, farmerText)) {
+    const ask =
+      channel === "sms"
+        ? copy.askCropProblem
+        : withIvrRepeatHint(copy.ivrRepromptProblem, effectiveLang);
     return NextResponse.json({
       text: ask,
-      source: "gemini",
+      source: "cached",
       phase: "listening",
       options: [],
+      lang: effectiveLang,
     });
+  } else {
+    const mapped = resolveOptionChoice(farmerText, priorOptions);
+    if (mapped) farmerText = mapped;
   }
-
-  const mapped = resolveOptionChoice(farmerText, priorOptions);
-  if (mapped) farmerText = mapped;
 
   const nextHistory: AdvisoryMessage[] = [...history, { role: "farmer", text: farmerText }];
 
@@ -259,10 +318,12 @@ export async function POST(req: NextRequest) {
     channel,
   });
 
+  const sessionLang = resolveEffectiveLang(lang, turn.detectedLang);
+
   if (turn.phase === "clarify") {
     logQuery({
       channel: channel === "sms" ? "sms" : "call",
-      lang,
+      lang: sessionLang,
       query: farmerText,
       responseSource: turn.source,
     });
@@ -271,6 +332,8 @@ export async function POST(req: NextRequest) {
       source: turn.source,
       phase: "clarify",
       options: turn.options ?? [],
+      detectedLang: turn.detectedLang,
+      lang: sessionLang,
     });
   }
 
@@ -280,11 +343,12 @@ export async function POST(req: NextRequest) {
   let responseOptions: string[] | undefined;
 
   if (!skipFollowup) {
-    const follow = followupPrompt(channel);
+    const follow = followupPrompt(channel, sessionLang);
+    const sessionCopy = getAdvisoryCopy(sessionLang);
     responseText =
       channel === "ivr"
-        ? `${turn.text}\n\n${IVR_REPEAT_HINT}\n\n${follow.text}`
-        : composeSmsAdvisoryReply(turn.text);
+        ? `${turn.text}\n\n${sessionCopy.ivrRepeatHint}\n\n${follow.text}`
+        : composeSmsAdvisoryReply(turn.text, sessionLang);
     responsePhase = "followup";
     responseOptions = follow.options;
     advisorMessages.push({ role: "advisor", text: follow.text, kind: "followup" });
@@ -292,7 +356,7 @@ export async function POST(req: NextRequest) {
 
   logQuery({
     channel: channel === "sms" ? "sms" : "call",
-    lang,
+    lang: sessionLang,
     query: farmerText,
     responseSource: turn.source,
   });
@@ -303,5 +367,7 @@ export async function POST(req: NextRequest) {
     phase: responsePhase,
     options: responseOptions,
     history: [...nextHistory, ...advisorMessages],
+    detectedLang: turn.detectedLang,
+    lang: sessionLang,
   });
 }

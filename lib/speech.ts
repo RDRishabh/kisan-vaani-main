@@ -92,8 +92,9 @@ export function createRecognizer(bcp47: string, onResult: (text: string) => void
       }
     }
     const text = finalTranscript.trim();
-    if (text) onResult(text);
+    finalTranscript = "";
     onEnd();
+    if (text) onResult(text);
   };
 
   rec.onerror = () => {
@@ -118,5 +119,14 @@ export function createRecognizer(bcp47: string, onResult: (text: string) => void
       explicitStop = true;
       rec.stop();
     },
-  } as { start: () => void; stop: () => void };
+    abort: () => {
+      explicitStop = true;
+      finalTranscript = "";
+      try {
+        rec.stop();
+      } catch {
+        onEnd();
+      }
+    },
+  } as { start: () => void; stop: () => void; abort: () => void };
 }

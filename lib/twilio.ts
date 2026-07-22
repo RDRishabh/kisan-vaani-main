@@ -9,12 +9,14 @@ import { FALLBACK_ADVISORY } from "@/lib/data";
 import {
   followupPrompt,
   isOtherOptionChoice,
+  needsProblemDescription,
+  resolveEffectiveLang,
   resolveOptionChoice,
   runAdvisoryTurn,
-  SMS_ASK_FREEFORM,
   splitSmsAdvisoryParts,
   type AdvisoryMessage,
 } from "@/lib/advisory-flow";
+import { getAdvisoryCopy } from "@/lib/advisory-i18n";
 import {
   clearAdvisorySession,
   getAdvisorySession,
@@ -24,7 +26,7 @@ import {
   extractPlaceFromWeatherQuery,
   isMandiIntent,
   isWeatherIntent,
-  SMS_ASK_WEATHER_DISTRICT,
+  weatherAsk,
 } from "@/lib/helpline-intent";
 import { handleMandiInput, mandiEntryMenu, type MandiMenuHandlerResult } from "@/lib/mandi-handler";
 import {
@@ -34,6 +36,7 @@ import {
 } from "@/lib/mandi-flow";
 import {
   fetchOpenWeatherSmart,
+  formatWeatherAdvisoryEn,
   formatWeatherAdvisoryHi,
   openWeatherApiKey,
 } from "@/lib/openweather";
@@ -106,14 +109,16 @@ export function forbiddenTwiml(): NextResponse {
 const TEXT_ADVISORY_BUDGET_MS = 12_000;
 
 async function smsWeatherReply(phone: string, place: string, lang: string): Promise<string[]> {
-  const follow = followupPrompt("sms");
+  const effectiveLang = resolveEffectiveLang(lang);
+  const copy = getAdvisoryCopy(effectiveLang);
+  const follow = followupPrompt("sms", effectiveLang);
   if (!openWeatherApiKey()) {
-    const msg = "मौसम सेवा अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।";
+    const msg = copy.weatherUnavailable;
     saveAdvisorySession(phone, {
       history: [],
       options: follow.options,
       phase: "followup",
-      lang,
+      lang: effectiveLang,
       lastAnswer: msg,
     });
     return [msg, follow.text];
@@ -121,23 +126,24 @@ async function smsWeatherReply(phone: string, place: string, lang: string): Prom
 
   try {
     const weather = await fetchOpenWeatherSmart(place);
-    const text = formatWeatherAdvisoryHi(weather);
+    const text =
+      effectiveLang === "en" ? formatWeatherAdvisoryEn(weather) : formatWeatherAdvisoryHi(weather);
     saveAdvisorySession(phone, {
       history: [],
       options: follow.options,
       phase: "followup",
-      lang,
+      lang: effectiveLang,
       lastAnswer: text,
     });
     return [text, follow.text];
   } catch (err) {
     console.error("sms weather error:", err instanceof Error ? err.message : err);
-    const msg = "मौसम अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।";
+    const msg = copy.weatherUnavailable;
     saveAdvisorySession(phone, {
       history: [],
       options: follow.options,
       phase: "followup",
-      lang,
+      lang: effectiveLang,
       lastAnswer: msg,
     });
     return [msg, follow.text];
@@ -145,13 +151,14 @@ async function smsWeatherReply(phone: string, place: string, lang: string): Prom
 }
 
 function startSmsMandi(phone: string, lang: string): string[] {
-  const entry = mandiEntryMenu("sms");
+  const effectiveLang = resolveEffectiveLang(lang);
+  const entry = mandiEntryMenu("sms", effectiveLang);
   saveAdvisorySession(phone, {
     history: [],
     options: entry.options,
     phase: "mandi",
     mandi: entry.mandi,
-    lang,
+    lang: effectiveLang,
     lastAnswer: entry.text,
   });
   return [entry.text];
@@ -163,41 +170,44 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
   const history = session?.history ?? [];
   const phase = session?.phase;
   const priorOptions = session?.options;
-  const lang = session?.lang ?? "hi";
+  const requestLang = session?.lang ?? "hi";
+  const effectiveLang = resolveEffectiveLang(requestLang);
+  const copy = getAdvisoryCopy(effectiveLang);
 
   // Follow-up menu — handle 1 / 2 / 3 strictly before running a new advisory turn.
   if (phase === "followup" && priorOptions?.length) {
     const choice = resolveOptionChoice(body, priorOptions);
     if (choice) {
-      if (/done|bas|dhanyavaad|thank/i.test(choice)) {
+      const idx = priorOptions.indexOf(choice);
+      if (idx === 2 || /done|bas|dhanyavaad|thank/i.test(choice)) {
         clearAdvisorySession(phone);
-        return ["किसानवाणी: धन्यवाद। कभी भी 1800-180-1551 पर कॉल करें।"];
+        return [copy.thanksDone];
       }
-      if (/mandi|bhav|price/i.test(choice)) {
-        return startSmsMandi(phone, lang);
+      if (idx === 1 || /mandi|bhav|price/i.test(choice)) {
+        return startSmsMandi(phone, effectiveLang);
       }
-      if (choice === priorOptions[0] || /aur|krishi|samasy|prashn|fasal/i.test(choice)) {
+      if (idx === 0 || /aur|krishi|samasy|prashn|fasal|another|crop|problem/i.test(choice)) {
         saveAdvisorySession(phone, {
           history: [],
           options: [],
           phase: undefined,
-          lang,
-          lastAnswer: "अपनी फसल की समस्या या कृषि से जुड़ा प्रश्न लिखकर भेजें।",
+          lang: effectiveLang,
+          lastAnswer: copy.askCropProblem,
         });
-        return ["अपनी फसल की समस्या या कृषि से जुड़ा प्रश्न लिखकर भेजें।"];
+        return [copy.askCropProblem];
       }
     }
   }
 
   // Weather — awaiting place name, or free-text weather intent (OpenWeatherMap).
   if (phase === "weather") {
-    return smsWeatherReply(phone, body.trim(), lang);
+    return smsWeatherReply(phone, body.trim(), requestLang);
   }
 
   // Mandi — pan-India freeform: district → (state if needed) → crop.
   if (phase === "mandi") {
     const mandi = session?.mandi ?? startMandiContext();
-    const result = handleMandiInput(body, mandi, "sms");
+    const result = handleMandiInput(body, mandi, "sms", effectiveLang);
 
     if (result.kind === "price") {
       const { text: priceText } = await fetchMandiPriceText(
@@ -206,14 +216,15 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
         appBaseUrl(),
         TEXT_ADVISORY_BUDGET_MS,
         result.district,
+        effectiveLang,
       );
-      const follow = followupPrompt("sms");
+      const follow = followupPrompt("sms", effectiveLang);
       const fullReply = `${priceText}\n\n${follow.text}`;
       saveAdvisorySession(phone, {
         history: session?.history ?? [],
         options: follow.options,
         phase: "followup",
-        lang,
+        lang: effectiveLang,
         lastAnswer: fullReply,
       });
       return [priceText, follow.text];
@@ -225,7 +236,7 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
       options: menu.options,
       phase: "mandi",
       mandi: menu.mandi,
-      lang,
+      lang: effectiveLang,
       lastAnswer: menu.text,
     });
     return menu.kind === "invalid" ? [menu.text.split("\n\n")[0] ?? menu.text, menu.text] : [menu.text];
@@ -234,31 +245,56 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
   // Free-text intents — before Gemini clarify (so "Weather in Noida" never becomes a crop menu).
   if (isWeatherIntent(body)) {
     const place = extractPlaceFromWeatherQuery(body);
-    if (place) return smsWeatherReply(phone, place, lang);
+    if (place) return smsWeatherReply(phone, place, requestLang);
+    const ask = weatherAsk("sms", effectiveLang);
     saveAdvisorySession(phone, {
       history: [],
       options: [],
       phase: "weather",
-      lang,
-      lastAnswer: SMS_ASK_WEATHER_DISTRICT,
+      lang: effectiveLang,
+      lastAnswer: ask,
     });
-    return [SMS_ASK_WEATHER_DISTRICT];
+    return [ask];
   }
 
   if (isMandiIntent(body)) {
-    return startSmsMandi(phone, lang);
+    return startSmsMandi(phone, effectiveLang);
   }
 
   // Clarify: options don't match — ask them to write freely (no SMS 0-repeat).
-  if (phase === "clarify" && isOtherOptionChoice(body.trim())) {
+  if (phase === "clarify" && priorOptions?.length) {
+    if (isOtherOptionChoice(body.trim())) {
+      saveAdvisorySession(phone, {
+        history,
+        options: [],
+        phase: "clarify",
+        lang: requestLang,
+        lastAnswer: copy.smsAskFreeform,
+      });
+      return [copy.smsAskFreeform];
+    }
+    const choice = resolveOptionChoice(body.trim(), priorOptions);
+    if (!choice && body.trim().length < 4) {
+      saveAdvisorySession(phone, {
+        history,
+        options: priorOptions,
+        phase: "clarify",
+        lang: effectiveLang,
+        lastAnswer: copy.smsClarifyReprompt,
+      });
+      return [copy.smsClarifyReprompt];
+    }
+  }
+
+  if (needsProblemDescription(history, body.trim())) {
     saveAdvisorySession(phone, {
       history,
       options: [],
-      phase: "clarify",
-      lang: session?.lang ?? "hi",
-      lastAnswer: SMS_ASK_FREEFORM,
+      phase: undefined,
+      lang: effectiveLang,
+      lastAnswer: copy.askCropProblem,
     });
-    return [SMS_ASK_FREEFORM];
+    return [copy.askCropProblem];
   }
 
   let farmerText = body.trim();
@@ -269,7 +305,7 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
     runAdvisoryTurn({
       query: farmerText,
       history,
-      lang: session?.lang ?? "hi",
+      lang: requestLang,
       channel: "sms",
     }),
     new Promise<Awaited<ReturnType<typeof runAdvisoryTurn>>>((_, reject) =>
@@ -280,6 +316,10 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
     return { phase: "advise" as const, text: FALLBACK_ADVISORY.hi.sms, source: "fallback" as const };
   });
 
+  const sessionLang = resolveEffectiveLang(
+    requestLang,
+    "detectedLang" in turn ? turn.detectedLang : undefined,
+  );
   const nextHistory: AdvisoryMessage[] = [...history, { role: "farmer", text: farmerText }];
 
   if (turn.phase === "clarify") {
@@ -287,14 +327,14 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
       history: [...nextHistory, { role: "advisor", text: turn.text, kind: "clarify" }],
       options: turn.options,
       phase: "clarify",
-      lang: session?.lang ?? "hi",
+      lang: sessionLang,
       lastAnswer: turn.text,
     });
     return [turn.text.slice(0, 480)];
   }
 
-  const follow = followupPrompt("sms");
-  const [advicePart, menuPart] = splitSmsAdvisoryParts(turn.text);
+  const follow = followupPrompt("sms", sessionLang);
+  const [advicePart, menuPart] = splitSmsAdvisoryParts(turn.text, sessionLang);
   const fullReply = `${advicePart}\n\n${menuPart}`;
   saveAdvisorySession(phone, {
     history: [
@@ -304,7 +344,7 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
     ],
     options: follow.options,
     phase: "followup",
-    lang,
+    lang: sessionLang,
     lastAnswer: fullReply,
   });
   return [advicePart, menuPart];

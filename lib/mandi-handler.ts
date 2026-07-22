@@ -1,12 +1,11 @@
 // Pan-India mandi step handler: district (freeform) → state if ambiguous → crop (freeform) → API.
 
+import { getAdvisoryCopy } from "@/lib/advisory-i18n";
 import { pickStateForDistrict, resolveMandiGeo, resolveMandiState } from "@/lib/mandi-geo";
 import {
   formatMandiCropPrompt,
-  IVR_MANDI_ASK_DISTRICT_RETRY,
   mandiAskForStep,
   normalizeMandiCommodity,
-  SMS_MANDI_ASK_DISTRICT_RETRY,
   startMandiContext,
   type MandiContext,
   type MandiStep,
@@ -37,12 +36,12 @@ export type MandiHandlerResult =
 
 export type MandiMenuHandlerResult = Exclude<MandiHandlerResult, { kind: "price" }>;
 
-export function mandiEntryMenu(channel: "ivr" | "sms"): MandiMenuHandlerResult {
+export function mandiEntryMenu(channel: "ivr" | "sms", lang = "hi"): MandiMenuHandlerResult {
   const mandi = startMandiContext();
   return {
     kind: "freeform",
     step: "district",
-    text: mandiAskForStep("district", channel),
+    text: mandiAskForStep("district", channel, lang),
     options: [],
     mandi,
   };
@@ -51,12 +50,13 @@ export function mandiEntryMenu(channel: "ivr" | "sms"): MandiMenuHandlerResult {
 function askCrop(
   channel: "ivr" | "sms",
   district: string,
-  state?: string,
+  state: string | undefined,
+  lang: string,
 ): MandiMenuHandlerResult {
   return {
     kind: "freeform",
     step: "crop",
-    text: formatMandiCropPrompt(channel, district, state),
+    text: formatMandiCropPrompt(channel, district, state, lang),
     options: [],
     mandi: { step: "crop", district, state },
   };
@@ -66,14 +66,20 @@ function askState(
   channel: "ivr" | "sms",
   district: string,
   candidates: string[],
+  lang: string,
 ): MandiMenuHandlerResult {
   return {
     kind: "freeform",
     step: "state",
-    text: mandiAskForStep("state", channel),
+    text: mandiAskForStep("state", channel, lang),
     options: [],
     mandi: { step: "state", district, stateCandidates: candidates },
   };
+}
+
+function districtRetryText(channel: "ivr" | "sms", lang: string): string {
+  const copy = getAdvisoryCopy(lang);
+  return channel === "sms" ? copy.smsMandiDistrictRetry : copy.ivrMandiDistrictRetry;
 }
 
 /** Process farmer speech/text during mandi phase. Always freeform — no fixed district keypad. */
@@ -81,6 +87,7 @@ export function handleMandiInput(
   query: string,
   mandi: MandiContext,
   channel: "ivr" | "sms",
+  lang = "hi",
 ): MandiHandlerResult {
   const trimmed = query.trim();
   if (!trimmed || trimmed.length < 2) {
@@ -88,12 +95,7 @@ export function handleMandiInput(
     return {
       kind: "invalid",
       step,
-      text:
-        step === "district"
-          ? channel === "sms"
-            ? SMS_MANDI_ASK_DISTRICT_RETRY
-            : IVR_MANDI_ASK_DISTRICT_RETRY
-          : mandiAskForStep(step, channel),
+      text: step === "district" ? districtRetryText(channel, lang) : mandiAskForStep(step, channel, lang),
       options: [],
       mandi,
     };
@@ -105,7 +107,7 @@ export function handleMandiInput(
       return {
         kind: "invalid",
         step: "district",
-        text: channel === "sms" ? SMS_MANDI_ASK_DISTRICT_RETRY : IVR_MANDI_ASK_DISTRICT_RETRY,
+        text: districtRetryText(channel, lang),
         options: [],
         mandi: startMandiContext(),
       };
@@ -113,10 +115,10 @@ export function handleMandiInput(
 
     if (geo.ambiguous?.length) {
       const candidates = [...new Set(geo.ambiguous.map((m) => m.state))];
-      return askState(channel, geo.district, candidates);
+      return askState(channel, geo.district, candidates, lang);
     }
 
-    return askCrop(channel, geo.district, geo.state ?? undefined);
+    return askCrop(channel, geo.district, geo.state ?? undefined, lang);
   }
 
   if (mandi.step === "state") {
@@ -131,12 +133,12 @@ export function handleMandiInput(
       return {
         kind: "invalid",
         step: "district",
-        text: channel === "sms" ? SMS_MANDI_ASK_DISTRICT_RETRY : IVR_MANDI_ASK_DISTRICT_RETRY,
+        text: districtRetryText(channel, lang),
         options: [],
         mandi: startMandiContext(),
       };
     }
-    return askCrop(channel, geo.district || district, state);
+    return askCrop(channel, geo.district || district, state, lang);
   }
 
   // crop
@@ -146,7 +148,7 @@ export function handleMandiInput(
     return {
       kind: "invalid",
       step: "crop",
-      text: mandiAskForStep("crop", channel),
+      text: mandiAskForStep("crop", channel, lang),
       options: [],
       mandi: { ...mandi, step: "crop" },
     };

@@ -22,15 +22,12 @@ import type { LucideIcon } from "lucide-react";
 import { CASE_STUDIES } from "@/lib/data";
 import { DISTRICTS } from "@/lib/districts";
 import { LANGS_FULL, T_FULL, SAMPLE_QUERIES_FULL } from "@/lib/i18n-full";
+import { formatMandiPriceUnavailable, getAdvisoryCopy } from "@/lib/advisory-i18n";
 import { speak, stopSpeaking, createRecognizer } from "@/lib/speech";
 import { startRecording, stopRecording } from "@/lib/recorder";
 import { createLiveTicket } from "@/lib/ops-live";
 import {
-  IVR_ASK_FREEFORM,
-  IVR_ASK_NEXT_PROBLEM,
-  IVR_FOLLOWUP_MENU,
   OTHER_OPTION_DIGIT,
-  SMS_ASK_FREEFORM,
   SMS_OTHER_OPTION_HINT,
   followupPrompt,
   withIvrRepeatHint,
@@ -38,15 +35,16 @@ import {
   type AdvisoryPhase,
 } from "@/lib/advisory-flow";
 import {
-  formatMandiPriceHi,
+  formatMandiPrice,
   mandiAskForStep,
-  mandiCropLabelHi,
+  mandiCropLabel,
   normalizeMandiCommodity,
   startMandiContext,
   type MandiContext,
   type MandiStep,
 } from "@/lib/mandi-flow";
 import { resolveMandiGeo } from "@/lib/mandi-geo";
+import { weatherAsk } from "@/lib/helpline-intent";
 import { handleMandiInput, mandiEntryMenu, type MandiHandlerResult, type MandiMenuHandlerResult } from "@/lib/mandi-handler";
 import type { VoiceResult, MandiResponse } from "@/lib/types";
 
@@ -90,6 +88,7 @@ const MODES: { id: Mode; icon: LucideIcon; label: string; sub: string }[] = [
 export default function DemoClient() {
   const [lang, setLang] = useState<string>("hi"); // 12 language codes + "auto"
   const [mode, setMode] = useState<Mode>("call");
+  const [detectedLangLabel, setDetectedLangLabel] = useState<string | null>(null);
   const uiLang = lang === "auto" ? "hi" : lang; // auto mode falls back to Hindi UI strings
   const langMeta = LANGS_FULL.find((l) => l.code === uiLang) ?? LANGS_FULL[0];
   const bcp47 = langMeta.bcp47;
@@ -110,7 +109,7 @@ export default function DemoClient() {
     () => false,
   );
   const [callInput, setCallInput] = useState("");
-  const recRef = useRef<{ start: () => void; stop: () => void } | null>(null);
+  const recRef = useRef<{ start: () => void; stop: () => void; abort?: () => void } | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
 
   // ---- Auto language-detect state ----
@@ -127,11 +126,17 @@ export default function DemoClient() {
   const [advisoryHistory, setAdvisoryHistory] = useState<AdvisoryMessage[]>([]);
   const [advisoryPhase, setAdvisoryPhase] = useState<AdvisoryPhase | null>(null);
   const [advisoryOptions, setAdvisoryOptions] = useState<string[]>([]);
-  const advisorySessionRef = useRef({
-    history: [] as AdvisoryMessage[],
-    phase: null as AdvisoryPhase | null,
-    options: [] as string[],
-    mandi: undefined as MandiContext | undefined,
+  const advisorySessionRef = useRef<{
+    history: AdvisoryMessage[];
+    phase: AdvisoryPhase | null;
+    options: string[];
+    mandi?: MandiContext;
+    lang?: string;
+  }>({
+    history: [],
+    phase: null,
+    options: [],
+    mandi: undefined,
   });
   const [mandiContext, setMandiContext] = useState<MandiContext | undefined>();
   const lastSpokenRef = useRef("");
@@ -148,6 +153,7 @@ export default function DemoClient() {
 
   useEffect(() => {
     advisorySessionRef.current = {
+      ...advisorySessionRef.current,
       history: advisoryHistory,
       phase: advisoryPhase,
       options: advisoryOptions,
@@ -176,6 +182,32 @@ export default function DemoClient() {
 
   useEffect(() => () => stopSpeaking(), []);
 
+  const discardAutoRecording = useCallback(async () => {
+    if (!recording) return;
+    setRecording(false);
+    await stopRecording();
+  }, [recording]);
+
+  const abortSpeechMic = useCallback(() => {
+    if (!micOn) return;
+    recRef.current?.abort?.();
+    recRef.current = null;
+    setMicOn(false);
+  }, [micOn]);
+
+  const cutMicCapture = useCallback(async () => {
+    await discardAutoRecording();
+    abortSpeechMic();
+  }, [discardAutoRecording, abortSpeechMic]);
+
+  const MIC_ACTIVE_CALL_STATES: CallState[] = ["listening", "clarifying"];
+
+  useEffect(() => {
+    if (!MIC_ACTIVE_CALL_STATES.includes(callState)) {
+      void cutMicCapture();
+    }
+  }, [callState, cutMicCapture]);
+
   const resetAdvisory = useCallback(() => {
     setAdvisoryHistory([]);
     setAdvisoryPhase(null);
@@ -183,11 +215,14 @@ export default function DemoClient() {
     setMandiContext(undefined);
     mandiListenStepRef.current = null;
     weatherListenRef.current = false;
+    setDetectedLangLabel(null);
+    advisorySessionRef.current.lang = undefined;
   }, []);
 
   const endCall = useCallback(() => {
     stopSpeaking();
-    recRef.current?.stop?.();
+    recRef.current?.abort?.();
+    recRef.current = null;
     void stopRecording(); // safe no-op when not recording
     setCallState("idle");
     setBubbles([]);
@@ -227,10 +262,27 @@ export default function DemoClient() {
     setCallState("dialing");
     setTimeout(() => {
       setCallState("menu");
-      const greeting = withIvrRepeatHint(t.ivrGreeting);
+      const greeting = withIvrRepeatHint(t.ivrGreeting, ivrLayoutLang());
       setBubbles([{ who: "ivr", text: greeting }]);
       speakIvr(greeting);
     }, 1200);
+  };
+
+  const sessionLang = () =>
+    advisorySessionRef.current.lang ?? (lang === "auto" ? "auto" : uiLang);
+
+  /** Resolved language for server-side IVR layout strings (menus, repeat hint). */
+  const ivrLayoutLang = () => {
+    const session = advisorySessionRef.current.lang;
+    if (session && session !== "auto") return session;
+    return lang === "auto" ? "hi" : uiLang;
+  };
+
+  /** Resolved language for SMS layout strings (menus, canned replies). */
+  const smsLayoutLang = () => {
+    const session = advisorySessionRef.current.lang;
+    if (session && session !== "auto") return session;
+    return lang === "auto" ? uiLang : uiLang;
   };
 
   const applyAdvisoryResponse = (
@@ -242,12 +294,21 @@ export default function DemoClient() {
       history?: AdvisoryMessage[];
       mandi?: MandiContext;
       mandiStep?: MandiStep;
+      lang?: string;
+      detectedLang?: string;
     },
     channel: "ivr" | "sms",
     farmerText: string,
   ) => {
+    if (data.lang) {
+      advisorySessionRef.current.lang = data.lang;
+    }
+    if (lang === "auto" && data.detectedLang) {
+      const meta = LANGS_FULL.find((l) => l.code === data.detectedLang);
+      setDetectedLangLabel(meta ? `${meta.label} (${meta.native})` : data.detectedLang);
+    }
     if (channel === "ivr") {
-      const spoken = withIvrRepeatHint(data.text);
+      const spoken = withIvrRepeatHint(data.text, data.lang ?? ivrLayoutLang());
       setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
       setCallSource(data.source);
       speakIvr(spoken);
@@ -359,7 +420,7 @@ export default function DemoClient() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         query: text,
-        lang: uiLang,
+        lang: lang === "auto" ? "auto" : uiLang,
         channel,
         history: session.history,
         phase: session.phase,
@@ -375,12 +436,14 @@ export default function DemoClient() {
       history?: AdvisoryMessage[];
       mandi?: MandiContext;
       mandiStep?: MandiStep;
+      lang?: string;
+      detectedLang?: string;
     }>;
   };
 
   const beginMandiIvr = () => {
-    const entry = mandiEntryMenu("ivr");
-    const ask = withIvrRepeatHint(entry.text);
+    const entry = mandiEntryMenu("ivr", ivrLayoutLang());
+    const ask = withIvrRepeatHint(entry.text, ivrLayoutLang());
     setCallState("listening");
     setBubbles((b) => [...b, { who: "ivr", text: ask }]);
     advisorySessionRef.current = {
@@ -402,7 +465,7 @@ export default function DemoClient() {
       return;
     }
     const menu = result as MandiMenuHandlerResult;
-    const spoken = withIvrRepeatHint(menu.text);
+    const spoken = withIvrRepeatHint(menu.text, ivrLayoutLang());
     setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
     speakIvr(spoken);
     advisorySessionRef.current = {
@@ -435,8 +498,9 @@ export default function DemoClient() {
     }
     if (advisoryPhase === "followup") {
       if (digit === "3" || /done|bas|dhanyavaad|thank/i.test(label)) {
-        const thanks =
-          "किसानवाणी से संपर्क करने के लिए धन्यवाद। कभी भी 1800-180-1551 पर कॉल करें।";
+        const thanks = getAdvisoryCopy(
+          channel === "ivr" ? ivrLayoutLang() : smsLayoutLang(),
+        ).thanksDone;
         if (channel === "ivr") {
           stopSpeaking();
           setBubbles((b) => [...b, { who: "farmer", text: `[ ${digit} ]` }, { who: "ivr", text: thanks }]);
@@ -474,13 +538,13 @@ export default function DemoClient() {
         stopSpeaking();
         setBubbles((b) => [...b, { who: "farmer", text: `[ ${digit} ]` }]);
         setCallState("listening");
-        setBubbles((b) => [...b, { who: "ivr", text: IVR_ASK_NEXT_PROBLEM }]);
-        speakIvr(withIvrRepeatHint(IVR_ASK_NEXT_PROBLEM));
+        setBubbles((b) => [...b, { who: "ivr", text: getAdvisoryCopy(ivrLayoutLang()).askNextProblem }]);
+        speakIvr(withIvrRepeatHint(getAdvisoryCopy(ivrLayoutLang()).askNextProblem, ivrLayoutLang()));
       } else {
         setSmsThread((th) => [
           ...th,
           { who: "farmer", text: digit },
-          { who: "kisanvaani", text: "अपनी फसल की समस्या या कृषि से जुड़ा प्रश्न लिखकर भेजें।" },
+          { who: "kisanvaani", text: getAdvisoryCopy(smsLayoutLang()).askCropProblem },
         ]);
       }
       return;
@@ -522,7 +586,7 @@ export default function DemoClient() {
         mandi: undefined,
       };
       setCallState("listening");
-      const ask = withIvrRepeatHint(IVR_ASK_FREEFORM);
+      const ask = withIvrRepeatHint(getAdvisoryCopy(ivrLayoutLang()).ivrAskFreeform, ivrLayoutLang());
       setBubbles((b) => [...b, { who: "ivr", text: ask }]);
       speakIvr(ask);
       return;
@@ -540,6 +604,7 @@ export default function DemoClient() {
       setCallState("listening");
       const ask = withIvrRepeatHint(
         lang === "auto" ? `${t.ivrAskProblem} ${t.recordHint}` : t.ivrAskProblem,
+        ivrLayoutLang(),
       );
       setBubbles((b) => [...b, { who: "farmer", text: `[ ${k} ]` }, { who: "ivr", text: ask }]);
       speakIvr(ask);
@@ -555,23 +620,42 @@ export default function DemoClient() {
       resetAdvisory();
       weatherListenRef.current = true;
       setCallState("listening");
-      const ask = withIvrRepeatHint(
-        "मौसम सलाह — बीप के बाद अपने जिले का नाम बोलें। भारत का कोई भी जिला चलता है।",
-      );
+      const ask = withIvrRepeatHint(weatherAsk("ivr", ivrLayoutLang()), ivrLayoutLang());
       setBubbles((b) => [...b, { who: "farmer", text: `[ ${k} ]` }, { who: "ivr", text: ask }]);
       speakIvr(ask);
     }
   };
 
-  const submitProblem = async (text: string) => {
-    if (!text.trim()) return;
+  const submitProblem = async (text: string, source: "mic" | "text" = "text") => {
+    if (source !== "mic") {
+      await cutMicCapture();
+    }
+    const layoutLang = ivrLayoutLang();
+    const copy = getAdvisoryCopy(layoutLang);
+    if (!text.trim()) {
+      if (advisoryPhase === "clarify" || callState === "clarifying") {
+        stopSpeaking();
+        const spoken = withIvrRepeatHint(copy.ivrClarifyReprompt, layoutLang);
+        setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
+        speakIvr(spoken);
+        return;
+      }
+      if (callState === "listening") {
+        stopSpeaking();
+        const spoken = withIvrRepeatHint(copy.ivrRepromptProblem, layoutLang);
+        setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
+        speakIvr(spoken);
+        return;
+      }
+      return;
+    }
     stopSpeaking();
     setBubbles((b) => [...b, { who: "farmer", text }]);
     if (mandiListenStepRef.current) {
       mandiListenStepRef.current = null;
       setCallInput("");
       const mandi = advisorySessionRef.current.mandi ?? startMandiContext();
-      const result = handleMandiInput(text.trim(), mandi, "ivr");
+      const result = handleMandiInput(text.trim(), mandi, "ivr", ivrLayoutLang());
       await applyMandiIvrResult(result);
       return;
     }
@@ -634,10 +718,8 @@ export default function DemoClient() {
     stopSpeaking();
     setCallState("thinking");
     const geo = resolveMandiGeo(place);
-    let line =
-      uiLang === "en"
-        ? "Weather is temporarily unavailable. Please try again shortly."
-        : "मौसम अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।";
+    const copy = getAdvisoryCopy(ivrLayoutLang());
+    let line = copy.weatherUnavailable;
     let source = "cached";
     try {
       const qs = new URLSearchParams({ district: geo.district || place });
@@ -647,13 +729,16 @@ export default function DemoClient() {
       });
       const data = (await res.json()) as { textHi?: string; textEn?: string; source?: string };
       if (data.textHi || data.textEn) {
-        line = uiLang === "en" ? (data.textEn ?? data.textHi ?? line) : (data.textHi ?? line);
+        line =
+          ivrLayoutLang() === "en"
+            ? (data.textEn ?? data.textHi ?? line)
+            : (data.textHi ?? data.textEn ?? line);
         source = data.source ?? source;
       }
     } catch {
       /* keep unavailable message */
     }
-    const spoken = withIvrRepeatHint(line);
+    const spoken = withIvrRepeatHint(line, ivrLayoutLang());
     setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
     setCallSource(source);
     setCallState("answered");
@@ -692,14 +777,21 @@ export default function DemoClient() {
       /* keep unavailable message below */
     }
     if (modal <= 0) {
+      const layoutLang = ivrLayoutLang();
+      const unavailable = formatMandiPriceUnavailable(
+        mandiCropLabel(normalizedCrop, layoutLang),
+        resultDistrict ?? (layoutLang === "en" ? "this district" : "इस जिले"),
+        layoutLang,
+      );
       const spoken = withIvrRepeatHint(
-        `${mandiCropLabelHi(normalizedCrop)} का भाव ${resultDistrict ?? "इस जिले"} के लिए अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।\n\n${IVR_FOLLOWUP_MENU}`,
+        `${unavailable}\n\n${followupPrompt("ivr", sessionLang()).text}`,
+        layoutLang,
       );
       setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
       setCallSource(source);
       setCallState("followup");
       setAdvisoryPhase("followup");
-      const follow = followupPrompt("ivr");
+      const follow = followupPrompt("ivr", sessionLang());
       setAdvisoryOptions(follow.options ?? []);
       advisorySessionRef.current = {
         history: [],
@@ -710,14 +802,15 @@ export default function DemoClient() {
       speakIvr(spoken);
       return;
     }
-    const line = formatMandiPriceHi({
+    const line = formatMandiPrice({
       cropKey: normalizedCrop,
       market,
       district: resultDistrict,
       modalPrice: modal,
+      lang: ivrLayoutLang(),
     });
-    const follow = followupPrompt("ivr");
-    const spoken = withIvrRepeatHint(`${line}\n\n${IVR_FOLLOWUP_MENU}`);
+    const follow = followupPrompt("ivr", sessionLang());
+    const spoken = withIvrRepeatHint(`${line}\n\n${follow.text}`, ivrLayoutLang());
     setBubbles((b) => [...b, { who: "ivr", text: spoken }]);
     setCallSource(source);
     setCallState("followup");
@@ -740,7 +833,7 @@ export default function DemoClient() {
     }
     const rec = createRecognizer(
       bcp47,
-      (text) => submitProblem(text),
+      (text) => submitProblem(text, "mic"),
       () => setMicOn(false)
     );
     if (!rec) return;
@@ -903,6 +996,11 @@ export default function DemoClient() {
             <div className="text-xs text-ink-soft mt-2 rise">
               <Languages className="inline w-3.5 h-3.5 -mt-0.5 mr-1 text-turmeric" aria-hidden />
               Speak in any Indian language; Gemini detects it and replies in the same language.
+              {detectedLangLabel && (
+                <span className="block mt-1 text-turmeric font-medium">
+                  Detected: {detectedLangLabel}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -1135,7 +1233,7 @@ export default function DemoClient() {
             )}
 
             {/* Under-phone inputs for call & sms */}
-            {mode === "call" && callState === "listening" && lang === "auto" && (
+            {mode === "call" && callState === "listening" && lang === "auto" && advisoryPhase !== "followup" && (
               <div className="mt-4 rounded-xl bg-white border border-forest/15 p-4 rise">
                 <div className="text-xs font-semibold text-ink-soft mb-3 flex items-center gap-1.5">
                   <Languages size={14} className="text-turmeric shrink-0" aria-hidden /> {t.recordHint}
@@ -1167,7 +1265,7 @@ export default function DemoClient() {
               </div>
             )}
 
-            {mode === "call" && callState === "listening" && lang !== "auto" && (
+            {mode === "call" && (callState === "listening" || callState === "clarifying") && lang !== "auto" && advisoryPhase !== "followup" && (
               <div className="mt-4 rounded-xl bg-white border border-forest/15 p-4 rise">
                 <div className="text-xs font-semibold text-ink-soft mb-2 flex items-center gap-1.5">
                   <Mic size={14} className="shrink-0" aria-hidden />
@@ -1239,7 +1337,7 @@ export default function DemoClient() {
                       <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-turmeric text-white text-xs mr-2">
                         9
                       </span>
-                      कोई विकल्प मेल नहीं — खुद बोलें
+                      {getAdvisoryCopy(ivrLayoutLang()).ivrOtherOptionHint}
                     </button>
                   )}
                 </div>
@@ -1275,12 +1373,12 @@ export default function DemoClient() {
               <div className="mt-4 rounded-xl bg-white border border-forest/15 p-4">
                 {advisoryPhase === "mandi" && (
                   <div className="mb-3 text-[11px] text-ink-soft border border-forest/10 rounded-lg px-3 py-2 bg-paper">
-                    {mandiAskForStep(mandiContext?.step ?? "district", "sms")}
+                    {mandiAskForStep(mandiContext?.step ?? "district", "sms", smsLayoutLang())}
                   </div>
                 )}
                 {advisoryPhase === "weather" && (
                   <div className="mb-3 text-[11px] text-ink-soft border border-forest/10 rounded-lg px-3 py-2 bg-paper">
-                    मौसम — जिले या शहर का नाम लिखकर भेजें। उदाहरण: Noida, कानपुर देहात
+                    {getAdvisoryCopy(smsLayoutLang()).smsAskWeather}
                   </div>
                 )}
                 {(advisoryPhase === "clarify" || advisoryPhase === "followup") &&
@@ -1310,7 +1408,7 @@ export default function DemoClient() {
                           onClick={() => sendSms(OTHER_OPTION_DIGIT)}
                           className="block mt-1.5 text-forest font-medium hover:underline disabled:opacity-50"
                         >
-                          या 9 भेजें → {SMS_ASK_FREEFORM}
+                          या 9 भेजें → {getAdvisoryCopy(sessionLang()).smsAskFreeform}
                         </button>
                       </div>
                     )}

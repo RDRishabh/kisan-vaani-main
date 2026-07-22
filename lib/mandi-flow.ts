@@ -2,6 +2,7 @@
 // Arrival_Date is set automatically on the server. No fixed pilot state/district menus.
 
 import { OTHER_OPTION_DIGIT } from "@/lib/advisory-flow";
+import { fillAdvisoryTemplate, getAdvisoryCopy } from "@/lib/advisory-i18n";
 
 export type MandiStep = "district" | "state" | "crop";
 
@@ -68,6 +69,11 @@ const HI_CROP_REVERSE: Record<string, string> = {
   groundnut: "Groundnut",
 };
 
+export function mandiCropLabel(cropKey: string, lang = "hi"): string {
+  return lang === "hi" || lang === "mr" ? mandiCropLabelHi(cropKey) : cropKey;
+}
+
+/** @deprecated Use mandiCropLabel(cropKey, lang) */
 export function mandiCropLabelHi(cropKey: string): string {
   return HI_CROP[cropKey] ?? cropKey;
 }
@@ -144,32 +150,82 @@ export const SMS_MANDI_ASK_FREEFORM = SMS_MANDI_ASK_CROP;
 export const IVR_MANDI_INVALID = "माफ़ कीजिए, समझ नहीं आया। फिर से कोशिश करें।";
 export const SMS_MANDI_INVALID = "समझ नहीं आया। फिर से भेजें।";
 
-export function mandiAskForStep(step: MandiStep, channel: "ivr" | "sms"): string {
+export function mandiAskForStep(step: MandiStep, channel: "ivr" | "sms", lang = "hi"): string {
+  const copy = getAdvisoryCopy(lang);
   if (step === "district") {
-    return channel === "sms" ? SMS_MANDI_ASK_DISTRICT : IVR_MANDI_ASK_DISTRICT;
+    return channel === "sms" ? copy.smsMandiAskDistrict : copy.ivrMandiAskDistrict;
   }
   if (step === "state") {
-    return channel === "sms" ? SMS_MANDI_ASK_STATE : IVR_MANDI_ASK_STATE;
+    return channel === "sms" ? copy.smsMandiAskState : copy.ivrMandiAskState;
   }
-  return channel === "sms" ? SMS_MANDI_ASK_CROP : IVR_MANDI_ASK_CROP;
+  return channel === "sms" ? copy.smsMandiAskCrop : copy.ivrMandiAskCrop;
 }
 
 /** Alias kept for voice/twilio call sites. */
-export function mandiAskFreeform(step: MandiStep, channel: "ivr" | "sms"): string {
-  return mandiAskForStep(step, channel);
+export function mandiAskFreeform(step: MandiStep, channel: "ivr" | "sms", lang = "hi"): string {
+  return mandiAskForStep(step, channel, lang);
 }
 
 export function formatMandiCropPrompt(
   channel: "ivr" | "sms",
   district?: string,
   state?: string,
+  lang = "hi",
 ): string {
   const place = [district, state].filter(Boolean).join(", ");
   const prefix = place ? `${place} — ` : "";
-  const ask = mandiAskForStep("crop", channel);
-  return place ? `${prefix}${ask.replace(/^ठीक है।\s*/, "")}` : ask;
+  const ask = mandiAskForStep("crop", channel, lang);
+  const okPrefix = /^ठीक|^OK|^सरे|^ठीक|^ശരി|^ঠিক|^ઠીક|^ਸਰ/i;
+  return place && okPrefix.test(ask) ? `${prefix}${ask.replace(/^[^.]+\.\s*/, "")}` : ask;
 }
 
+function formatMandiLocationLocalized(
+  market: string,
+  district: string | undefined,
+  lang: string,
+): string {
+  const copy = getAdvisoryCopy(lang);
+  const marketLabel = mandiPlaceLabelHi(market);
+  const districtTrim = district?.trim() ?? "";
+  if (!districtTrim || samePlace(market, districtTrim)) {
+    return fillAdvisoryTemplate(copy.mandiLocationMarketOnly, { market: marketLabel });
+  }
+  return fillAdvisoryTemplate(copy.mandiLocationWithDistrict, {
+    market: marketLabel,
+    district: mandiPlaceLabelHi(districtTrim),
+  });
+}
+
+export function formatMandiPrice(params: {
+  cropKey: string;
+  market: string;
+  district: string;
+  modalPrice: number;
+  minPrice?: number;
+  maxPrice?: number;
+  state?: string;
+  lang?: string;
+}): string {
+  const lang = params.lang ?? "hi";
+  const copy = getAdvisoryCopy(lang);
+  const crop = mandiCropLabel(params.cropKey, lang);
+  const location = formatMandiLocationLocalized(params.market, params.district, lang);
+  let line = fillAdvisoryTemplate(copy.mandiPriceLine, {
+    crop,
+    location,
+    price: String(params.modalPrice),
+  });
+  if (params.minPrice != null && params.maxPrice != null) {
+    line += fillAdvisoryTemplate(copy.mandiPriceRange, {
+      min: String(params.minPrice),
+      max: String(params.maxPrice),
+    });
+  }
+  if (params.state) line += ` (${params.state})`;
+  return line;
+}
+
+/** @deprecated Use formatMandiPrice(..., lang) */
 export function formatMandiPriceHi(params: {
   cropKey: string;
   market: string;
@@ -179,27 +235,7 @@ export function formatMandiPriceHi(params: {
   maxPrice?: number;
   state?: string;
 }): string {
-  const crop = mandiCropLabelHi(params.cropKey);
-  const location = formatMandiLocationHi(params.market, params.district);
-  let line = `${crop} का ताज़ा भाव: ${location} ${params.modalPrice} रुपये प्रति क्विंटल।`;
-  if (params.minPrice != null && params.maxPrice != null) {
-    line += ` न्यूनतम ${params.minPrice}, अधिकतम ${params.maxPrice} रुपये।`;
-  }
-  if (params.state) line += ` (${params.state})`;
-  return line;
-}
-
-export function appBaseUrl(req?: { headers: Headers; nextUrl: { protocol: string } }): string {
-  if (req) {
-    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "localhost:3000";
-    const proto =
-      req.headers.get("x-forwarded-proto") ??
-      req.nextUrl.protocol.replace(":", "") ??
-      (host.includes("localhost") ? "http" : "https");
-    return `${proto}://${host}`;
-  }
-  const host = process.env.VERCEL_URL ?? "localhost:3000";
-  return host.includes("localhost") ? `http://${host}` : `https://${host}`;
+  return formatMandiPrice({ ...params, lang: "hi" });
 }
 
 export async function fetchMandiPriceText(
@@ -208,6 +244,7 @@ export async function fetchMandiPriceText(
   baseUrl: string,
   timeoutMs = 30_000,
   district?: string,
+  lang = "hi",
 ): Promise<{ text: string; source: string }> {
   try {
     const normalized = normalizeMandiCommodity(crop);
@@ -233,7 +270,7 @@ export async function fetchMandiPriceText(
     const top = body.rows[0];
     if (!top) throw new Error("mandi returned no rows");
     return {
-      text: formatMandiPriceHi({
+      text: formatMandiPrice({
         cropKey: normalized,
         market: top.market,
         district: top.district,
@@ -241,15 +278,29 @@ export async function fetchMandiPriceText(
         minPrice: top.minPrice,
         maxPrice: top.maxPrice,
         state: top.state ?? state,
+        lang,
       }),
       source: body.source,
     };
   } catch {
     return {
-      text: "मंडी भाव अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
+      text: getAdvisoryCopy(lang).mandiUnavailable,
       source: "cached",
     };
   }
+}
+
+export function appBaseUrl(req?: { headers: Headers; nextUrl: { protocol: string } }): string {
+  if (req) {
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "localhost:3000";
+    const proto =
+      req.headers.get("x-forwarded-proto") ??
+      req.nextUrl.protocol.replace(":", "") ??
+      (host.includes("localhost") ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+  const host = process.env.VERCEL_URL ?? "localhost:3000";
+  return host.includes("localhost") ? `http://${host}` : `https://${host}`;
 }
 
 export function isValidMandiKeypadInput(input: string): boolean {
