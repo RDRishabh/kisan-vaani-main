@@ -78,6 +78,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
     mandiPriceLine: "Fresh price for {crop}: {location}, {price} rupees per quintal.",
     mandiLocationWithDistrict: "{market} mandi, {district} district",
     mandiLocationMarketOnly: "at {market} mandi",
+    mandiPriceRange: " Minimum {min}, maximum {max} rupees.",
     ivrClarifyReprompt:
       "Please press 1, 2, or 3 for the closest option, or press 9 and describe your problem after the beep.",
     smsClarifyReprompt: "Please reply 1, 2, or 3 for the closest option, or send 9 and write your problem.",
