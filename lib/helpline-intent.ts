@@ -70,3 +70,12 @@ export function weatherAsk(channel: "sms" | "ivr", lang = "hi"): string {
   const copy = getAdvisoryCopy(lang);
   return channel === "sms" ? copy.smsAskWeather : copy.ivrAskWeather;
 }
+
+const DONE_RE =
+  /(?:धन्यवाद|थैंक\s*यू|थैंक्यू|शुक्रिया|बस|बस\s*इतना\s*ही|कुछ\s*नहीं|हो\s*गया|कॉल\s*काट|bye|thank\s*you|thanks|done|exit|quit|stop|no\s*more|that(?:'s|\s+is)\s+all|nothing|theek\s*hai|theek\s*he|theek\s*dhanyavad|ok\s*thanks|dhanyavaad|shukriya|bas\s*itna)/iu;
+
+export function isDoneIntent(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  return DONE_RE.test(t) || /^(?:3|done|bye|exit|stop)$/i.test(t);
+}

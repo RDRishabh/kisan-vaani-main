@@ -17,8 +17,7 @@
 import { runAdvisoryStep } from "@/lib/advisory-engine";
 import { getAdvisoryCopy, resolveCatalogLang } from "@/lib/advisory-i18n";
 import { OTHER_OPTION_DIGIT, withIvrRepeatHint, type AdvisoryPhase } from "@/lib/advisory-flow";
-import { mandiEntryMenu } from "@/lib/mandi-handler";
-import { weatherAsk } from "@/lib/helpline-intent";
+import { isDoneIntent, isMandiIntent, isWeatherIntent, weatherAsk } from "@/lib/helpline-intent";
 import { T_FULL, LANGS_FULL } from "@/lib/i18n-full";
 import {
   endVoiceSession,
@@ -216,6 +215,8 @@ async function advisoryTurn(
       phase,
       options: session.state.options,
       mandi: session.state.mandi ?? null,
+      skipFollowup: true,
+      voiceMode: true,
       baseUrl: req.baseUrl,
       logChannel: "call",
       provider: req.provider,
@@ -243,11 +244,11 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
     session = emptySession(req, lang);
   }
 
-  // New call — greet and open the main menu.
+  // New call — greet and open the natural live voice conversation.
   if (req.step === "greeting") {
     session = emptySession(req, lang);
     await persist(session);
-    const greeting = withIvrRepeatHint(uiText(session.lang, "ivrGreeting"), session.lang);
+    const greeting = uiText(session.lang, "ivrGreeting");
     session.state.lastAnswer = greeting;
     await persist(session);
     return ask(req, session, greeting, { input: "both" });
@@ -264,33 +265,40 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
   // 0 — repeat the last thing we said. Never consumes an advisory turn.
   if (digit === "0" && session.state.lastAnswer) {
     return ask(req, session, session.state.lastAnswer, {
-      input: inputModeFor(session.currentStep ?? "menu"),
+      input: "both",
     });
   }
 
-  // Main menu keypad — only while the caller is actually at the menu.
+  // Caller is saying goodbye or thank you / done
+  const farmerText = speech || digit;
+  if (farmerText && isDoneIntent(farmerText)) {
+    await endVoiceSession(req.provider, req.event.callId);
+    return goodbye(session);
+  }
+
+  // Main menu keypad — if caller presses a digit without speaking
   if (session.currentStep === "menu" && digit && !speech) {
     if (digit === "1") {
       session.currentIntent = "advisory";
       session.currentStep = "clarify";
       session.state = { history: [], options: [], turns: session.state.turns ?? 0 };
-      const prompt = withIvrRepeatHint(uiText(session.lang, "ivrAskProblem"), session.lang);
+      const prompt = "कृपया अपनी फसल की समस्या या सवाल बताइए।";
       session.state.lastAnswer = prompt;
       await persist(session);
-      return ask(req, session, prompt, { input: "speech" });
+      return ask(req, session, prompt, { input: "both" });
     }
     if (digit === "2") {
       session.currentIntent = "weather";
       session.currentStep = "weather";
       session.state = { history: [], options: [], turns: session.state.turns ?? 0 };
-      const prompt = withIvrRepeatHint(weatherAsk("ivr", session.lang), session.lang);
+      const prompt = "किस स्थान का मौसम जानना चाहते हैं? अपने शहर या जिले का नाम बताइए।";
       session.state.lastAnswer = prompt;
       await persist(session);
-      return ask(req, session, prompt, { input: "speech" });
+      return ask(req, session, prompt, { input: "both" });
     }
     if (digit === "3") {
       // Mandi is paused / under maintenance
-      const prompt = withIvrRepeatHint(copy.mandiUnavailable, session.lang);
+      const prompt = copy.mandiUnavailable;
       session.state.lastAnswer = prompt;
       await persist(session);
       return ask(req, session, prompt, { input: "both" });
@@ -300,23 +308,19 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
   // 9 during a clarify menu — "none of these", let the farmer speak freely.
   if (digit === OTHER_OPTION_DIGIT && session.currentStep === "clarify") {
     session.state.options = [];
-    const prompt = withIvrRepeatHint(copy.ivrAskFreeform, session.lang);
+    const prompt = copy.ivrAskFreeform;
     session.state.lastAnswer = prompt;
     await persist(session);
-    return ask(req, session, prompt, { input: "speech" });
+    return ask(req, session, prompt, { input: "both" });
   }
 
-  // Nothing heard — re-prompt once rather than dropping the call.
-  const farmerText = speech || digit;
+  // Nothing heard — re-prompt once warmly like a live conversationalist.
   if (!farmerText) {
-    const reprompt = withIvrRepeatHint(
-      session.currentStep === "clarify" ? copy.ivrClarifyReprompt : copy.ivrRepromptProblem,
-      session.lang,
-    );
+    const reprompt = session.currentStep === "clarify" ? copy.ivrClarifyReprompt : copy.voiceSilenceNudge;
     session.state.lastAnswer = reprompt;
     await persist(session);
     return ask(req, session, reprompt, {
-      input: inputModeFor(session.currentStep ?? "menu"),
+      input: "both",
     });
   }
 
@@ -330,7 +334,7 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
     const recovery = safeErrorPrompt(session.lang);
     session.state.lastAnswer = recovery.text;
     await persist(session);
-    return ask(req, session, recovery.text, { input: "speech" });
+    return ask(req, session, recovery.text, { input: "both" });
   }
 
   applyResult(session, result, farmerText);
@@ -341,5 +345,5 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
     return { prompts: [{ text: result.text, lang: session.lang }], hangup: true };
   }
 
-  return ask(req, session, result.text, { input: inputModeFor(result.phase) });
+  return ask(req, session, result.text, { input: "both" });
 }
