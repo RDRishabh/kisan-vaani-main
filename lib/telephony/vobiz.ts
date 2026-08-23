@@ -85,10 +85,9 @@ function gatherElement(turn: VoiceTurn, ctx: RenderContext): string {
     `action="${escapeXml(g.action)}"`,
     `method="POST"`,
     `inputType="${inputTypeAttr(g)}"`,
-    `language="${g.speechLang}"`,
     `executionTimeout="${g.timeoutSec ?? 12}"`,
+    `speechEndTimeout="auto"`,
   ];
-  if (g.input !== "speech") attrs.push(`numDigits="${g.numDigits ?? 1}"`);
   const inner = turn.prompts.map((p) => promptElements(p, ctx)).join("");
   return `<Gather ${attrs.join(" ")}>${inner}</Gather>`;
 }
@@ -114,7 +113,7 @@ export function renderVobizXml(turn: VoiceTurn, ctx: RenderContext): string {
 function xmlResponse(xml: string, status = 200): NextResponse {
   return new NextResponse(xml, {
     status,
-    headers: { "Content-Type": "text/xml; charset=utf-8" },
+    headers: { "Content-Type": "application/xml; charset=utf-8" },
   });
 }
 
@@ -124,17 +123,19 @@ function xmlResponse(xml: string, status = 200): NextResponse {
 
 /**
  * Vobiz signs the callback URL with its query string stripped.
- *
- * Vobiz only accepts HTTPS callback URLs, so https is always a candidate. The
- * forwarded proto is tried as well, because a proxy in front of the app can
- * report http and we would otherwise reject a perfectly valid signature.
  */
 function baseUrlCandidates(req: NextRequest): string[] {
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
-  const path = req.nextUrl.pathname;
+  const path = req.nextUrl.pathname.replace(/\/$/, "");
   const forwarded = req.headers.get("x-forwarded-proto");
-  const candidates = [`https://${host}${path}`];
-  if (forwarded && forwarded !== "https") candidates.push(`${forwarded}://${host}${path}`);
+  const candidates = [
+    `https://${host}${path}`,
+    `https://${host}${path}/`,
+    `http://${host}${path}`,
+  ];
+  if (forwarded && forwarded !== "https") {
+    candidates.push(`${forwarded}://${host}${path}`);
+  }
   return candidates;
 }
 
@@ -204,7 +205,7 @@ export const vobizProvider: TelephonyProvider = {
   reject() {
     return xmlResponse(
       `<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>`,
-      403,
+      200,
     );
   },
 };

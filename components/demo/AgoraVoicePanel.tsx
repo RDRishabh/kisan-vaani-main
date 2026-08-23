@@ -61,11 +61,8 @@ const STATUS_DOT: Record<Status, string> = {
  */
 const TRANSCRIPT_POLL_MS = 500;
 
-/** Mic level (0–100) above which we treat the farmer as actively speaking. */
-const SPEAKING_LEVEL = 5;
-
-/** Silence after speech before we call the utterance finished. */
-const SPEECH_END_MS = 900;
+/** Mic level (0–100) above which active speech is detected. */
+const SPEAKING_LEVEL = 18;
 
 export default function AgoraVoicePanel({
   lang,
@@ -81,16 +78,9 @@ export default function AgoraVoicePanel({
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<TranscriptTurn[]>([]);
   const [micLevel, setMicLevel] = useState(0);
-  // True while the farmer's voice is actually reaching the channel. This is the
-  // "am I being heard?" signal — it comes from Agora's own volume indicator, so
-  // it only lights up when audio is genuinely being published.
   const [hearing, setHearing] = useState(false);
-  // Set once we have detected a complete utterance, cleared when their line
-  // shows up in the transcript. Bridges the gap while Gemini is thinking.
-  const [awaitingReply, setAwaitingReply] = useState(false);
   /** Peak level seen this session — proves the mic is wired up at all. */
   const [peakLevel, setPeakLevel] = useState(0);
-  const speechEndTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const connectionRef = useRef<VoiceConnection | null>(null);
   const channelRef = useRef<string | null>(null);
@@ -122,13 +112,8 @@ export default function AgoraVoicePanel({
         body: JSON.stringify({ channel, agentId }),
       }).catch(() => {});
     }
-    if (speechEndTimer.current) {
-      clearTimeout(speechEndTimer.current);
-      speechEndTimer.current = null;
-    }
     setMicLevel(0);
     setHearing(false);
-    setAwaitingReply(false);
     setStatus(next);
   }, []);
 
@@ -163,8 +148,6 @@ export default function AgoraVoicePanel({
         if (!turns.length) return;
         cursorRef.current = turns[turns.length - 1].at;
         setTranscript((prev) => [...prev, ...turns]);
-        // Their words are on screen — the "did it hear me?" question is answered.
-        if (turns.some((t) => t.role === "farmer")) setAwaitingReply(false);
       } catch {
         // A dropped poll is harmless — the next tick catches up.
       }
@@ -225,34 +208,17 @@ export default function AgoraVoicePanel({
         {
           onAgentAudio: () => {
             if (!activeRef.current) return;
-            setAwaitingReply(false);
             setStatus("speaking");
           },
           onAgentGone: () => {
             if (!activeRef.current) return;
-            setAwaitingReply(false);
             setStatus("listening");
           },
           onMicLevel: (level) => {
             if (!activeRef.current) return;
             setMicLevel(level);
             setPeakLevel((p) => (level > p ? level : p));
-
-            if (level > SPEAKING_LEVEL) {
-              setHearing(true);
-              // Talking while the agent has the floor is an interruption — show
-              // it immediately so the barge-in feels acknowledged.
-              setStatus("listening");
-              if (speechEndTimer.current) clearTimeout(speechEndTimer.current);
-              speechEndTimer.current = setTimeout(() => {
-                if (!activeRef.current) return;
-                // They stopped talking: we have a complete utterance and are now
-                // waiting on the reply.
-                setHearing(false);
-                setAwaitingReply(true);
-                setStatus("processing");
-              }, SPEECH_END_MS);
-            }
+            setHearing(level >= SPEAKING_LEVEL);
           },
           onAgentLevel: (level) => {
             if (activeRef.current && level > 3) setStatus("speaking");
@@ -346,22 +312,17 @@ export default function AgoraVoicePanel({
                 {muted ? (
                   <>
                     <MicOff size={13} className="text-clay shrink-0" aria-hidden />
-                    <span className="text-clay">Muted — KisanVaani cannot hear you</span>
-                  </>
-                ) : hearing ? (
-                  <>
-                    <Mic size={13} className="text-leaf shrink-0" aria-hidden />
-                    <span className="text-forest">Hearing you…</span>
-                  </>
-                ) : awaitingReply ? (
-                  <>
-                    <Loader2 size={13} className="text-turmeric shrink-0 animate-spin" aria-hidden />
-                    <span className="text-ink">Got that — thinking…</span>
+                    <span className="text-clay">Muted — microphone is off</span>
                   </>
                 ) : status === "speaking" ? (
                   <>
                     <Radio size={13} className="text-forest shrink-0" aria-hidden />
                     <span className="text-forest">KisanVaani is speaking</span>
+                  </>
+                ) : hearing ? (
+                  <>
+                    <Mic size={13} className="text-leaf shrink-0" aria-hidden />
+                    <span className="text-forest">Hearing you…</span>
                   </>
                 ) : (
                   <>
@@ -377,15 +338,14 @@ export default function AgoraVoicePanel({
               )}
             </div>
 
-            {/* Segmented meter — moves visibly with the voice, so silence and
-                a dead microphone look different. */}
+            {/* Segmented meter — dynamically reflects real microphone level */}
             <div className="flex items-center gap-[3px]" aria-hidden>
               {Array.from({ length: 16 }).map((_, i) => {
-                const lit = !muted && micLevel * 2 >= (i + 1) * (100 / 16);
+                const lit = !muted && micLevel >= ((i + 1) * 100) / 16;
                 return (
                   <span
                     key={i}
-                    className={`h-2.5 flex-1 rounded-[2px] transition-colors duration-100 ${
+                    className={`h-2.5 flex-1 rounded-[2px] transition-colors duration-75 ${
                       lit ? (i > 11 ? "bg-turmeric" : "bg-leaf") : "bg-forest/10"
                     }`}
                   />
@@ -398,17 +358,15 @@ export default function AgoraVoicePanel({
             >
               {muted
                 ? "Microphone muted"
-                : hearing
-                  ? "Hearing you"
-                  : awaitingReply
-                    ? "Processing what you said"
-                    : status === "speaking"
-                      ? "KisanVaani is speaking"
-                      : "Listening"}
+                : status === "speaking"
+                  ? "KisanVaani is speaking"
+                  : hearing
+                    ? "Hearing you"
+                    : "Listening"}
             </div>
             {peakLevel === 0 && !muted && (
               <div className="text-[10px] text-ink-soft mt-1.5">
-                No sound detected yet — speak normally; the bar above should move.
+                No sound detected yet — speak normally; the bar above will move with your voice.
               </div>
             )}
           </div>
@@ -477,23 +435,6 @@ export default function AgoraVoicePanel({
                 {turn.text}
               </div>
             ))}
-
-            {/* Live placeholder for the turn in flight. Appears the moment the
-                farmer starts talking, so the transcript reacts immediately
-                instead of only after the server round-trip. */}
-            {(hearing || awaitingReply) && (
-              <div className="rise max-w-[92%] rounded-lg px-2.5 py-1.5 text-[13px] bg-forest/80 text-paper ml-auto">
-                <div className="text-[9px] font-semibold mb-0.5 text-paper/70">FARMER</div>
-                <span className="inline-flex items-center gap-1.5">
-                  {hearing ? "speaking" : "transcribing"}
-                  <span className="inline-flex gap-0.5" aria-hidden>
-                    <span className="w-1 h-1 rounded-full bg-paper/80 animate-bounce [animation-delay:0ms]" />
-                    <span className="w-1 h-1 rounded-full bg-paper/80 animate-bounce [animation-delay:150ms]" />
-                    <span className="w-1 h-1 rounded-full bg-paper/80 animate-bounce [animation-delay:300ms]" />
-                  </span>
-                </span>
-              </div>
-            )}
           </div>
         </div>
       )}
