@@ -1,4 +1,4 @@
-# KisanVaani — किसानवाणी
+# KisanVaani — किसानवाणी 
 
 KisanVaani is a farm-advisory platform for Indian farmers who do not own smartphones. It delivers AI-assisted advice over **voice calls** and **SMS** in 12+ Indian languages, diagnoses crop disease from photos, recommends crops from satellite and Soil Health Card data, issues dry-spell and heavy-rain zone alerts, reads out **live pan-India mandi prices**, gives **live weather advisories**, and escalates uncertain or severe cases to human experts at Rythu Seva Kendras (RSKs) and Krishi Vigyan Kendras (KVKs).
 
