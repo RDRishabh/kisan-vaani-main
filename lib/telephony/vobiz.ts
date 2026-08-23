@@ -84,11 +84,8 @@ function gatherElement(turn: VoiceTurn, ctx: RenderContext): string {
     `action="${escapeXml(g.action)}"`,
     `method="POST"`,
     `inputType="${inputTypeAttr(g)}"`,
-    `language="${g.speechLang ?? "hi-IN"}"`,
-    `speechModel="phone_call"`,
-    `speechEndTimeout="3"`,
     `executionTimeout="${g.timeoutSec ?? 30}"`,
-    `hints="कपास,धान,गेहूं,सोयाबीन,मक्का,टमाटर,मिर्च,रोग,कीट,खाद,दवा,छिड़काव,मौसम,पत्ती,पीली,cotton,paddy,wheat,pest,disease,weather"`,
+    `speechEndTimeout="3"`,
   ];
   const inner = turn.prompts.map((p) => promptElements(p, ctx)).join("");
   return `<Gather ${attrs.join(" ")}>${inner}</Gather>`;
@@ -101,6 +98,8 @@ export function renderVobizXml(turn: VoiceTurn, ctx: RenderContext): string {
     // Prompts belong inside <Gather> so the caller can barge in with a digit
     // or start speaking before the prompt has finished playing.
     parts.push(gatherElement(turn, ctx));
+    // If caller stays silent past executionTimeout, loop back gracefully
+    parts.push(`<Redirect method="POST">${escapeXml(turn.gather.action)}</Redirect>`);
   } else {
     for (const prompt of turn.prompts) parts.push(promptElements(prompt, ctx));
     if (turn.hangup) parts.push("<Hangup/>");
