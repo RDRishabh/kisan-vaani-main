@@ -549,7 +549,9 @@ export function stripClarifyPrefix(question: string, lang?: string): string {
 function ivrClarifyPrefix(copy: AdvisoryCopy, question: string): string {
   const q = question.trim();
   const stop = sentenceStop(copy);
-  if (q) return `${copy.clarifyPrefix} ${q}${stop} `;
+  // A clarifying question usually already ends in "?" — appending the danda too
+  // produced "…रही हैं?।", which a TTS voice reads as a stumble.
+  if (q) return /[?!।.]$/u.test(q) ? `${copy.clarifyPrefix} ${q} ` : `${copy.clarifyPrefix} ${q}${stop} `;
   const base = copy.clarifyPrefix.replace(/\s*[—–-]\s*$/u, "").trim();
   return `${base}${stop} `;
 }

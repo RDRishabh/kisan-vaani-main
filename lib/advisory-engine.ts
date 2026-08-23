@@ -304,9 +304,11 @@ async function escalationResult(
  * thirteen composition sites — and risk drifting the phone behaviour — the known
  * catalogue strings are removed here, at the boundary, by exact match.
  */
-function toVoiceText(text: string, lang: AdvisoryLangCode): string {
+function toVoiceText(text: string, lang: AdvisoryLangCode, options?: string[]): string {
   const copy = getAdvisoryCopy(lang);
   let out = text;
+
+  // Fixed catalogue chrome: repeat hint, follow-up menu, "none of these" hint.
   for (const chunk of [
     copy.ivrRepeatHint,
     copy.ivrFollowupMenu,
@@ -316,18 +318,42 @@ function toVoiceText(text: string, lang: AdvisoryLangCode): string {
   ]) {
     if (chunk) out = out.split(chunk).join(" ");
   }
-  return stripBeepCue(out, lang)
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/\n\s+/g, "\n")
-    .trim();
+
+  // Per-option keypad clauses. A clarify turn is rendered as
+  // "<question> यदि <label> है, तो एक दबाएँ। यदि <label> है, तो दो दबाएँ।" —
+  // built from ivrClauseTemplates, so it is not a fixed string and has to be
+  // reconstructed from the options to be removed. Without this the live agent
+  // literally tells a browser caller to press a key they do not have.
+  for (const [i, label] of (options ?? []).slice(0, 3).entries()) {
+    const ivrClause = copy.ivrClauseTemplates[i]?.replace("{label}", label);
+    if (ivrClause) out = out.split(ivrClause).join(" ");
+    const smsClause = copy.smsClauseTemplate
+      .replace("{label}", label)
+      .replace("{n}", String(i + 1));
+    out = out.split(smsClause).join(" ");
+  }
+
+  const join = copy.clauseJoin.trim() || "।";
+  const escapedJoin = join.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  return (
+    stripBeepCue(out, lang)
+      // Clause separators left stranded by the removals above.
+      .replace(new RegExp(`(?:\\s*${escapedJoin}){2,}`, "gu"), join)
+      .replace(new RegExp(`([?!])\\s*${escapedJoin}`, "gu"), "$1")
+      .replace(new RegExp(`^\\s*${escapedJoin}\\s*`, "u"), "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .replace(/\n\s+/g, "\n")
+      .trim()
+  );
 }
 
 export async function runAdvisoryStep(input: AdvisoryStepInput): Promise<AdvisoryStepResult> {
   const result = await runAdvisoryStepInner(input);
   if (!input.voiceMode) return result;
   const lang = resolveEffectiveLang(result.lang ?? input.lang ?? "hi", result.detectedLang);
-  return { ...result, text: toVoiceText(result.text, lang) };
+  return { ...result, text: toVoiceText(result.text, lang, result.options) };
 }
 
 async function runAdvisoryStepInner(input: AdvisoryStepInput): Promise<AdvisoryStepResult> {
@@ -466,7 +492,10 @@ async function runAdvisoryStepInner(input: AdvisoryStepInput): Promise<AdvisoryS
       };
     }
     const choice = resolveOptionChoice(farmerText, priorOptions);
-    if (!choice && farmerText.length < 4) {
+    // The short-input reprompt exists because a keypad caller can only send a
+    // digit. On a live call there is no keypad: a two-syllable spoken answer
+    // ("हाँ", "पहला") is a real answer and must go to Gemini, not loop.
+    if (!choice && !input.voiceMode && farmerText.length < 4) {
       return {
         text:
           channel === "sms"
