@@ -79,6 +79,10 @@ export function ensureSchema(): Promise<void> {
         response_source text,
         district text
       )`;
+      // Provider attribution for the voice rails (vobiz / agora / twilio / web).
+      // Added after the table shipped, so widen in place rather than recreate.
+      await sql`ALTER TABLE kv_queries ADD COLUMN IF NOT EXISTS provider text`;
+      await sql`ALTER TABLE kv_queries ADD COLUMN IF NOT EXISTS call_id text`;
     })().catch((err) => {
       schemaReady = null; // allow the next request to retry
       throw err;
@@ -368,6 +372,10 @@ export type QueryLogEntry = {
   query: string;
   responseSource: string;
   district?: string;
+  /** Voice rail that carried the turn: "vobiz" | "agora" | "twilio" | "web". */
+  provider?: string;
+  /** Vobiz CallUUID / Agora channel — ties every turn of one session together. */
+  callId?: string;
 };
 
 export type LoggedQuery = QueryLogEntry & { id: number; createdAt: string };
@@ -377,7 +385,7 @@ export async function listQueries(limit = 30): Promise<LoggedQuery[]> {
   if (!sql) return [];
   await ensureSchema();
   const rows = (await sql`
-    SELECT id, created_at, channel, lang, query, response_source, district
+    SELECT id, created_at, channel, lang, query, response_source, district, provider, call_id
     FROM kv_queries ORDER BY created_at DESC LIMIT ${limit}`) as Record<string, unknown>[];
   return rows.map((r) => ({
     id: Number(r.id),
@@ -387,6 +395,8 @@ export async function listQueries(limit = 30): Promise<LoggedQuery[]> {
     query: String(r.query),
     responseSource: String(r.response_source),
     district: (r.district as string) ?? undefined,
+    provider: (r.provider as string) ?? undefined,
+    callId: (r.call_id as string) ?? undefined,
   }));
 }
 
@@ -397,9 +407,10 @@ export function logQuery(entry: QueryLogEntry): void {
     void ensureSchema()
       .then(
         () => sql`
-          INSERT INTO kv_queries (channel, lang, query, response_source, district)
+          INSERT INTO kv_queries (channel, lang, query, response_source, district, provider, call_id)
           VALUES (${entry.channel}, ${entry.lang ?? null}, ${entry.query.slice(0, 2000)},
-                  ${entry.responseSource}, ${entry.district ?? null})`
+                  ${entry.responseSource}, ${entry.district ?? null},
+                  ${entry.provider ?? null}, ${entry.callId ?? null})`
       )
       .catch((err: unknown) => {
         console.error("kv_queries log error:", err instanceof Error ? err.message : err);

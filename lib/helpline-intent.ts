@@ -8,8 +8,29 @@ const WEATHER_RE =
 const MANDI_RE =
   /(?:mandi|मंडी|bhav|भाव|market\s*price|mandibhav|मंडीभाव|आज\s*का\s*भाव|दर\s*क्या|price\s*of|भाव\s*बता)/iu;
 
+// "Put me through to a person" — across the 12 supported languages plus the
+// Latin shorthand farmers type on SMS. Deliberately narrow: it must not fire on
+// "expert advice" style phrasing that Gemini can answer perfectly well.
+// English: a "hand me over" verb within a short span of a "human" noun. Written
+// as proximity rather than fixed phrases so "talk to an expert", "connect me
+// with someone", and "put me through to a person" all match.
+const ESCALATION_EN =
+  /\b(?:talk|speak|connect|transfer|put\s+me|call\s+me\s+back)\b[^.?!।]{0,24}?\b(?:human|person|expert|officer|someone|agent|scientist|advisor|adviser|kvk)\b/iu;
+
+// Indic phrasings, one clause per language, plus the Latin shorthand farmers
+// type on SMS.
+const ESCALATION_INDIC =
+  /(?:baat\s*kar(?:a|wa|ni|na)|kisi\s*se\s*baat|insaan\s*se|expert\s*se|adhikari\s*se|बात\s*कर(?:ा|वा|नी|ना)|विशेषज्ञ\s*से|अधिकारी\s*से|वैज्ञानिक\s*से|कृषि\s*अधिकारी|तज्ज्ञा(?:शी|कडे)|నిపుణుడితో|అధికారితో|நிபுணரிடம்|அதிகாரியிடம்|ತಜ್ಞರೊಂದಿಗೆ|ಅಧಿಕಾರಿ(?:ಯೊಂದಿಗೆ|ಗೆ)|വിദഗ്ധനോട്|ഉദ്യോഗസ്ഥനോട്|বিশেষজ্ঞ(?:ের|ৰ)\s*(?:সঙ্গে|সৈতে)|નિષ્ણાત\s*સાથે|ਮਾਹਰ\s*ਨਾਲ|ବିଶେଷଜ୍ଞଙ୍କ\s*ସହ|kvk\s*(?:se|officer)|krishi\s*vigyan\s*kendra\s*se)/iu;
+
 export function isWeatherIntent(text: string): boolean {
   return WEATHER_RE.test(text.trim());
+}
+
+/** True when the farmer is asking to be handed to a human, not for more advice. */
+export function isEscalationIntent(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  return ESCALATION_EN.test(t) || ESCALATION_INDIC.test(t);
 }
 
 export function isMandiIntent(text: string): boolean {

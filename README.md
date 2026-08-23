@@ -38,8 +38,17 @@ Copy `.env.example` → `.env` / `.env.local`. Every key is optional for boot; m
 |---|---|---|
 | `GEMINI_API_KEY` | Live AI advisories, diagnosis, language detect, **smart place resolution** for weather | `/api/advisory`, `/api/diagnose`, `/api/voice`, `lib/place-resolve.ts`, telephony |
 | `GEMINI_MODEL` / `GEMINI_MODEL_FALLBACK` | Optional model overrides | `lib/genai.ts` |
-| `DATABASE_URL` | Persistent tickets / broadcasts / query log | `lib/db.ts` |
-| `TWILIO_ACCOUNT_SID` | Live phone line signature validation | `/api/telephony/*` |
+| `DATABASE_URL` | Persistent tickets / broadcasts / query log / voice sessions | `lib/db.ts`, `lib/advisory-session.ts` |
+| `AGORA_APP_ID` | Browser real-time voice | `/api/agora/*` |
+| `AGORA_APP_CERTIFICATE` | RTC token minting — **server only** | `lib/agora/token.ts` |
+| `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` | Starting/stopping the voice agent — **server only** | `lib/agora/agent.ts` |
+| `NEXT_PUBLIC_AGORA_APP_ID` | Optional browser-safe App ID mirror | client |
+| `SARVAM_API_KEY` | Indian-language ASR + TTS for the voice agent — **server only** | `lib/agora/agent.ts` |
+| `VOBIZ_AUTH_ID` / `VOBIZ_AUTH_TOKEN` | Phone line + webhook HMAC validation — **server only** | `/api/telephony/vobiz` |
+| `VOBIZ_FROM_NUMBER` | Outbound call identity | `lib/telephony/vobiz.ts` |
+| `TELEPHONY_DEFAULT_LANG` | Default IVR language for an inbound number | `lib/telephony/ivr.ts` |
+| `TELEPHONY_TTS_SECRET` | Signs IVR audio URLs (falls back to the Vobiz/Twilio token) | `/api/telephony/tts` |
+| `TWILIO_ACCOUNT_SID` | Fallback voice rail + SMS/WhatsApp signature validation | `/api/telephony/*` |
 | `TWILIO_AUTH_TOKEN` | HMAC webhook validation | `lib/twilio.ts` |
 | `TWILIO_FROM_NUMBER` | Outbound identity | Twilio config scripts |
 | `DATA_GOV_IN_API_KEY` | Live pan-India mandi prices (preferred) | `/api/mandi` → `lib/mandi-data-gov.ts` |
@@ -86,18 +95,23 @@ The farmer is never asked for a date.
 ## Architecture
 
 ```
-Farmer (feature phone / smartphone)
+Farmer (feature phone / smartphone / browser)
   │
-  ├─ Voice call ──► Twilio Voice ──► /api/telephony/voice  (TwiML Gather)
+  ├─ Phone call ──► Vobiz PSTN ────► /api/telephony/vobiz  (VobizXML Gather)
+  │                 Twilio (opt.) ─► /api/telephony/voice  (TwiML Gather)
   ├─ SMS ─────────► Twilio SMS ────► /api/telephony/sms    (TwiML Message)
   ├─ WhatsApp ────► Twilio WA ─────► /api/telephony/whatsapp
-  └─ Web demo ────► /demo ─────────► /api/advisory | /api/mandi | /api/weather | /api/voice | /api/diagnose
+  ├─ Live voice ──► Agora RTC ─────► Conversational AI Engine
+  │                                    └─► /api/agora/llm  (OpenAI-compatible SSE)
+  └─ Web demo ────► /demo ─────────► /api/advisory | /api/mandi | /api/weather | /api/diagnose
                               │
                               ▼
                     ┌─────────────────────┐
-                    │  Intent + session   │
-                    │  mandi / weather /  │
-                    │  crop advisory      │
+                    │  lib/advisory-      │
+                    │  engine.ts          │
+                    │  runAdvisoryStep()  │
+                    │  — one pipeline for │
+                    │  every channel      │
                     └─────────┬───────────┘
                               │
           ┌───────────────────┼───────────────────┐
@@ -110,13 +124,77 @@ Farmer (feature phone / smartphone)
                               │
                               ▼
                     Postgres (Neon) — tickets,
-                    broadcasts, query log
+                    broadcasts, query log,
+                    voice sessions
                               │
                               ▼
                     /command — DAO ops console
 ```
 
 Every live call path has a **cached / Hindi fallback** so the number always answers if Gemini or an external API fails.
+
+**Vobiz and Agora never contain agricultural logic.** Vobiz carries the phone leg; Agora carries the browser leg and handles speech recognition, turn-taking and barge-in. Both hand the farmer's words to `runAdvisoryStep()` in [lib/advisory-engine.ts](lib/advisory-engine.ts) — the same function `/api/advisory` calls — so the phone, the browser and SMS cannot drift apart.
+
+---
+
+## Voice setup
+
+### Agora (browser voice on `/demo`)
+
+1. Create a project at [console.agora.io](https://console.agora.io) and enable **Conversational AI** on it.
+2. Copy the **App ID** and **App Certificate** (Project Management) into `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`.
+3. Console → **RESTful API** → *Add a secret*. Copy the customer ID and secret into `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET`.
+4. Get a [Sarvam AI](https://dashboard.sarvam.ai) key for `SARVAM_API_KEY` — it supplies the Indian-language ASR and TTS the agent uses.
+5. Open `/demo` → **Live voice** → *Start voice session*, allow the microphone, and speak.
+
+Token generation runs in [`/api/agora/token`](app/api/agora/token/route.ts) and inside [`/api/agora/session`](app/api/agora/session/route.ts); tokens default to a one-hour lifetime and are minted per session. **The App Certificate and the customer secret never reach the browser** — the client receives only `{ appId, channel, uid, token }`.
+
+The agent is configured to call [`/api/agora/llm`](app/api/agora/llm/route.ts), an OpenAI-compatible chat-completions endpoint that streams SSE. That endpoint runs the existing advisory pipeline; it does **not** contain a second Gemini prompt. It is protected by a bearer token derived from the App Certificate (override with `AGORA_LLM_SECRET`).
+
+### Vobiz (phone line)
+
+1. Create an account at [vobiz.ai](https://www.vobiz.ai) and open the Developer Console for your **Auth ID** and **Auth Token**.
+2. Rent a DID number (Phone Numbers).
+3. Create an application pointing at this deployment:
+
+```bash
+curl -X POST "https://api.vobiz.ai/api/v1/Account/$VOBIZ_AUTH_ID/Application/" -H "X-Auth-ID: $VOBIZ_AUTH_ID" -H "X-Auth-Token: $VOBIZ_AUTH_TOKEN" -H "Content-Type: application/json" -d '{"app_name":"kisanvaani","answer_url":"https://<your-deployment>/api/telephony/vobiz","answer_method":"POST"}'
+```
+
+4. Attach the number to the returned `app_id`.
+5. Set `VOBIZ_AUTH_ID` / `VOBIZ_AUTH_TOKEN` in the deployment environment and call the number.
+
+The IVR keypad is unchanged: **1** crop advisory · **2** mandi bhav · **3** weather · **9** "none of these" during a clarify menu · **0** repeat.
+
+**Indian telephony compliance.** An Indian inbound number requires KYC with the operator. Outbound SMS from an Indian sender needs a TRAI **DLT**-registered entity and templates; KisanVaani's SMS rail still runs on Twilio, so DLT applies when that is moved to an Indian gateway. Outbound calls to farmers must respect TRAI's DND/UCC rules.
+
+#### Known provider limitations
+
+- **Vobiz `<Speak>` has no Indian-language voice** — the documented set is 16 Western locales (Danish through Swedish). KisanVaani therefore renders its own prompt audio with Gemini TTS at [`/api/telephony/tts`](app/api/telephony/tts/route.ts) and plays it with `<Play>`. Without `GEMINI_API_KEY` the IVR falls back to `<Speak language="en-US">`, which will mispronounce Devanagari and other Indic scripts — **set `GEMINI_API_KEY` for a usable phone line.**
+- **Vobiz `<Gather>` speech recognition** is sent `language="hi-IN"` (or the caller's language). Vobiz does not publish its ASR language list; DTMF is always available as the fallback path, and the menu is fully navigable by keypad alone.
+- **`<Stream>` (bidirectional WebSocket audio) is not used.** It needs a persistent WSS server, which Vercel's serverless runtime cannot host. The phone rail is therefore turn-based (Gather → webhook → reply), while the browser rail gets true continuous conversation through Agora. Moving the phone leg to continuous audio would require a long-running host outside Vercel.
+- **Sarvam has no Assamese voice.** Assamese callers are recognised and spoken in Bengali (nearest supported script) while Gemini still writes the advisory in Assamese. The other 11 languages are natively supported.
+- **Voice sessions need `DATABASE_URL` to be reliable.** Without it, sessions live in the process and a call can lose context if Vercel routes the next webhook to a different instance.
+
+---
+
+## What the voice agent can and cannot do
+
+**It can:** diagnose crop problems from a spoken description (IPM-first, with exact dosages); look up live mandi prices for any Indian district via data.gov.in; give a district weather advisory via OpenWeatherMap; open a real escalation ticket to a KVK/RSK; and hold all of that in one continuous conversation across 12 languages.
+
+**It cannot:** see a photo during a voice call (photo diagnosis is a separate `/demo` flow and WhatsApp), quote a price for a district or commodity the government feed does not carry, promise a specific officer or a callback time beyond the 48-hour SLA, or answer anything outside farming — off-topic questions are declined and redirected by design ([`isOffTopicQuery`](lib/advisory-flow.ts)).
+
+**What it has access to:** the current conversation's history, the farmer's selected language, live mandi and weather feeds, and the ticket store. It has no farmer profile, no land records, and no memory of previous calls.
+
+**When it asks a clarifying question:** when crop, main symptom or severity is too vague for safe advice — at most twice per problem ([`MAX_CLARIFY_TURNS`](lib/advisory-flow.ts)), after which it advises with the most likely cause and says so. For mandi it asks for district, then state only if the district name is ambiguous, then the crop.
+
+**When it requires confirmation:** before opening an escalation ticket it states the ticket number and the kendra back to the farmer, so a mistaken escalation is visible immediately.
+
+**When it escalates to a human:** whenever the farmer asks for one in any supported language ([`isEscalationIntent`](lib/helpline-intent.ts)). This creates a real `kv_tickets` row carrying the last few things the farmer said, so the officer opens it with context rather than a bare "farmer called". Low-confidence photo diagnoses escalate the same way.
+
+**When it is uncertain:** it names the most common cause for that crop, says plainly that it is the likely cause rather than a certainty, and offers the human path. It never invents a mandi price — if the feed has no row it says the price is unavailable.
+
+**When an external API fails:** Gemini failure falls back to reviewed cached advisories per language; mandi failure returns "price unavailable" rather than an estimate; weather failure returns a recoverable message; TTS failure degrades to the provider's own voice; a failed Agora agent start leaves `/demo` on the IVR simulator. **A farmer never hears a provider error string** — every rail speaks a plain recovery line and keeps the session alive.
 
 ---
 
@@ -248,11 +326,27 @@ TWILIO_*                    # optional for real phone
 
 ```
 app/
-  api/advisory|mandi|weather|diagnose|voice|soil-profile|recommend|telephony/*
+  api/advisory|mandi|weather|diagnose|voice|soil-profile|recommend
+  api/agora/token|session|llm|transcript      # browser real-time voice
+  api/telephony/vobiz|voice|sms|whatsapp|tts  # phone rails
   demo|recommend|whatsapp|command|   # product surfaces
+components/
+  demo/AgoraVoicePanel.tsx  # live voice UI inside /demo
 lib/
+  advisory-engine.ts    # runAdvisoryStep() — one pipeline for every channel
   advisory-flow.ts      # Gemini multi-turn prompts + SMS compose
-  helpline-intent.ts    # SMS/voice intent: mandi vs weather
+  advisory-session.ts   # advisory + durable voice sessions (kv_voice_sessions)
+  helpline-intent.ts    # SMS/voice intent: mandi vs weather vs escalation
+  agora/
+    config.ts           # env + Sarvam locale mapping (server-only secrets)
+    token.ts            # RTC token minting
+    agent.ts            # Conversational AI Engine join/leave
+    client.ts           # browser RTC helper (dynamic SDK import)
+  telephony/
+    provider.ts         # vendor-neutral VoiceTurn / event contract
+    vobiz.ts twilio.ts  # VobizXML / TwiML renderers + signature validation
+    ivr.ts              # shared keypad + advisory state machine
+    tts.ts              # Gemini TTS → WAV for Indian-language <Play>
   mandi-*.ts            # pan-India mandi menus, geo, data.gov.in, handler
   openweather.ts        # OpenWeatherMap client + smart fetch
   place-resolve.ts      # Gemini → place candidates + nearby

@@ -17,8 +17,10 @@ import {
   Sprout,
   ScanSearch,
   ImagePlus,
+  Radio,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import AgoraVoicePanel from "@/components/demo/AgoraVoicePanel";
 import { CASE_STUDIES } from "@/lib/data";
 import { DISTRICTS } from "@/lib/districts";
 import { LANGS_FULL, T_FULL, SAMPLE_QUERIES_FULL } from "@/lib/i18n-full";
@@ -48,7 +50,7 @@ import { weatherAsk } from "@/lib/helpline-intent";
 import { handleMandiInput, mandiEntryMenu, type MandiHandlerResult, type MandiMenuHandlerResult } from "@/lib/mandi-handler";
 import type { VoiceResult, MandiResponse } from "@/lib/types";
 
-type Mode = "call" | "sms" | "photo";
+type Mode = "live" | "call" | "sms" | "photo";
 type CallState =
   | "idle"
   | "dialing"
@@ -80,14 +82,22 @@ type Diagnosis = {
 };
 
 const MODES: { id: Mode; icon: LucideIcon; label: string; sub: string }[] = [
+  { id: "live", icon: Radio, label: "Live voice", sub: "Real conversation" },
   { id: "call", icon: Phone, label: "Voice call (IVR)", sub: "No reading required" },
   { id: "sms", icon: MessageSquare, label: "SMS", sub: "Any 2G handset" },
   { id: "photo", icon: Camera, label: "Photo diagnosis", sub: "Via relay worker" },
 ];
 
+/** Call states during which the farmer's microphone should stay open. */
+const MIC_ACTIVE_CALL_STATES: CallState[] = ["listening", "clarifying"];
+
 export default function DemoClient() {
   const [lang, setLang] = useState<string>("hi"); // 12 language codes + "auto"
-  const [mode, setMode] = useState<Mode>("call");
+  // Live Agora voice is the default surface; the IVR/SMS/photo simulators are
+  // one click away and unchanged.
+  const [mode, setMode] = useState<Mode>("live");
+  // Set when the Agora agent cannot run, so the panel can point at the IVR tab.
+  const [liveVoiceIssue, setLiveVoiceIssue] = useState<string | null>(null);
   const [detectedLangLabel, setDetectedLangLabel] = useState<string | null>(null);
   const uiLang = lang === "auto" ? "hi" : lang; // auto mode falls back to Hindi UI strings
   const langMeta = LANGS_FULL.find((l) => l.code === uiLang) ?? LANGS_FULL[0];
@@ -138,6 +148,10 @@ export default function DemoClient() {
     options: [],
     mandi: undefined,
   });
+  // Mirror of advisorySessionRef.current.lang. The ref stays authoritative
+  // inside handlers; render reads this copy, because reading a ref during
+  // render is both a lint error and a stale-UI hazard.
+  const [sessionLangHint, setSessionLangHint] = useState<string | undefined>(undefined);
   const [mandiContext, setMandiContext] = useState<MandiContext | undefined>();
   const lastSpokenRef = useRef("");
   const mandiListenStepRef = useRef<MandiStep | null>(null);
@@ -200,12 +214,18 @@ export default function DemoClient() {
     abortSpeechMic();
   }, [discardAutoRecording, abortSpeechMic]);
 
-  const MIC_ACTIVE_CALL_STATES: CallState[] = ["listening", "clarifying"];
-
   useEffect(() => {
-    if (!MIC_ACTIVE_CALL_STATES.includes(callState)) {
-      void cutMicCapture();
-    }
+    if (MIC_ACTIVE_CALL_STATES.includes(callState)) return;
+    // Releasing the recorder and the recognizer is external-system teardown, and
+    // the `recording` / `micOn` flags only follow it. Defer past the commit so
+    // the effect body itself does not call setState synchronously.
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return cutMicCapture();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [callState, cutMicCapture]);
 
   const resetAdvisory = useCallback(() => {
@@ -217,6 +237,7 @@ export default function DemoClient() {
     weatherListenRef.current = false;
     setDetectedLangLabel(null);
     advisorySessionRef.current.lang = undefined;
+    setSessionLangHint(undefined);
   }, []);
 
   const endCall = useCallback(() => {
@@ -268,21 +289,18 @@ export default function DemoClient() {
     }, 1200);
   };
 
-  const sessionLang = () =>
-    advisorySessionRef.current.lang ?? (lang === "auto" ? "auto" : uiLang);
+  const sessionLang = () => sessionLangHint ?? (lang === "auto" ? "auto" : uiLang);
 
   /** Resolved language for server-side IVR layout strings (menus, repeat hint). */
   const ivrLayoutLang = () => {
-    const session = advisorySessionRef.current.lang;
-    if (session && session !== "auto") return session;
+    if (sessionLangHint && sessionLangHint !== "auto") return sessionLangHint;
     return lang === "auto" ? "hi" : uiLang;
   };
 
   /** Resolved language for SMS layout strings (menus, canned replies). */
   const smsLayoutLang = () => {
-    const session = advisorySessionRef.current.lang;
-    if (session && session !== "auto") return session;
-    return lang === "auto" ? uiLang : uiLang;
+    if (sessionLangHint && sessionLangHint !== "auto") return sessionLangHint;
+    return uiLang;
   };
 
   const applyAdvisoryResponse = (
@@ -302,6 +320,7 @@ export default function DemoClient() {
   ) => {
     if (data.lang) {
       advisorySessionRef.current.lang = data.lang;
+      setSessionLangHint(data.lang);
     }
     if (lang === "auto" && data.detectedLang) {
       const meta = LANGS_FULL.find((l) => l.code === data.detectedLang);
@@ -1006,7 +1025,7 @@ export default function DemoClient() {
         </div>
 
         {/* Mode tabs */}
-        <div className="grid grid-cols-3 gap-3 mb-8 max-w-2xl">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8 max-w-3xl">
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -1025,7 +1044,28 @@ export default function DemoClient() {
         <div className="grid lg:grid-cols-[minmax(0,420px)_1fr] gap-10 items-start">
           {/* ================= PHONE / PANEL ================= */}
           <div>
-            {mode !== "photo" ? (
+            {mode === "live" ? (
+              /* Live Agora voice — a real conversation, not the IVR simulator */
+              <div className="rounded-2xl bg-white border border-forest/15 p-5 shadow-sm">
+                <h3 className="font-semibold text-forest mb-1 flex items-center gap-1.5">
+                  <Radio size={16} className="text-ink-soft" aria-hidden /> Talk to KisanVaani
+                </h3>
+                <p className="text-xs text-ink-soft">
+                  A live call in {langMeta.native}. Speak naturally, interrupt whenever you want,
+                  and ask follow-ups — mandi prices, weather, or a crop problem. Say
+                  &ldquo;I want to talk to an expert&rdquo; and a real ticket is raised for your KVK.
+                </p>
+                <AgoraVoicePanel lang={lang} onUnavailable={setLiveVoiceIssue} />
+                {liveVoiceIssue && (
+                  <button
+                    onClick={() => changeMode("call")}
+                    className="mt-3 w-full rounded-lg border border-forest/20 bg-paper px-3 py-2 text-xs font-medium text-forest hover:border-forest/50"
+                  >
+                    Live voice is unavailable — open the IVR simulator instead
+                  </button>
+                )}
+              </div>
+            ) : mode !== "photo" ? (
               /* Feature phone frame */
               <div className="mx-auto w-[300px] rounded-[2rem] bg-gradient-to-b from-zinc-800 to-zinc-900 p-4 shadow-2xl border border-zinc-700">
                 <div className="text-center text-zinc-400 text-[10px] tracking-[0.3em] mb-2">KISANPHONE 105</div>
@@ -1120,7 +1160,7 @@ export default function DemoClient() {
                   >
                     <Phone size={20} aria-hidden />
                   </button>
-                  <div className="text-zinc-500 text-[9px] text-center leading-tight">IVR simulation<br />browser voice stands in for the line</div>
+                  <div className="text-zinc-500 text-[9px] text-center leading-tight">IVR simulation<br />same engine the Vobiz line runs</div>
                   <button
                     onClick={endCall}
                     disabled={mode !== "call" || callState === "idle"}
@@ -1566,9 +1606,18 @@ export default function DemoClient() {
             {/* Pipeline explainer */}
             <div className="rounded-2xl bg-forest text-paper p-6">
               <div className="text-xs font-semibold tracking-widest text-leaf-mist/80 mb-3 uppercase">How this works in production</div>
+              {mode === "live" && (
+                <ol className="space-y-2.5 text-sm">
+                  <li><b>1 · Agora RTC</b> — the browser publishes the farmer&rsquo;s microphone into an Agora channel using a short-lived token minted server-side. The App Certificate never reaches the browser.</li>
+                  <li><b>2 · Conversational AI Engine</b> — Agora runs speech recognition, turn detection, barge-in and text to speech in {langMeta.native}, so the farmer can interrupt mid-sentence and be understood.</li>
+                  <li><b>3 · KisanVaani answers</b> — Agora calls our own OpenAI-compatible endpoint, which runs the <i>same</i> advisory pipeline as the phone line: Gemini agronomy, live mandi prices, weather, and escalation.</li>
+                  <li><b>4 · Real actions, not just answers</b> — asking for prices hits data.gov.in, asking for weather hits OpenWeatherMap, and asking for a human opens a real KVK ticket with the conversation context attached.</li>
+                  <li><b>5 · Logged to Kisan Alert</b> — each turn is written to the query log with its provider and session id. <Link href="/command" className="underline text-turmeric-soft">View the command center</Link></li>
+                </ol>
+              )}
               {mode === "call" && (
                 <ol className="space-y-2.5 text-sm">
-                  <li><b>1 · Toll-free IVR</b> — the farmer dials a toll-free 1800 line (provisioned via Exotel in production; a live Twilio number answers today). No cost to the farmer.</li>
+                  <li><b>1 · Toll-free IVR</b> — the farmer dials a toll-free 1800 line. Vobiz carries the PSTN leg and posts each turn to our webhook as Voice XML; Twilio is kept as a fallback rail. No cost to the farmer.</li>
                   <li><b>2 · Speech to text</b> — {lang === "auto" ? <>Gemini ingests the raw audio, detects the language and transcribes it; no language menu is needed <span className="text-leaf-mist/70">(the demo just did this with your microphone)</span></> : <>Bhashini / Google Cloud Speech ASR in 12+ Indic languages <span className="text-leaf-mist/70">(the demo uses your browser&rsquo;s microphone and speech engine)</span></>}.</li>
                   <li><b>3 · Gemini reasons</b> — grounded on the Kisan Call Centre Q&amp;A corpus, crop calendar and weather, with guardrailed dosages.</li>
                   <li><b>4 · Text to speech</b> — the advisory is spoken back in the farmer&rsquo;s language on the same call.</li>

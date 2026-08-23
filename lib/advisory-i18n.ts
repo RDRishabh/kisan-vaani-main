@@ -3,6 +3,8 @@
 
 import { LANGS_FULL } from "@/lib/i18n-full";
 import { MANDI_WEATHER_I18N, type MandiWeatherCopy } from "@/lib/advisory-mandi-weather-i18n";
+import { ESCALATION_I18N, type EscalationCopy } from "@/lib/advisory-escalation-i18n";
+import { VOICE_AGENT_I18N, type VoiceAgentCopy } from "@/lib/advisory-voice-i18n";
 
 export type AdvisoryLangCode =
   | "hi"
@@ -58,9 +60,14 @@ export type AdvisoryCopy = {
   smsClauseTemplate: string;
   ivrClauseTemplates: [string, string, string];
   clauseJoin: string;
-} & MandiWeatherCopy;
+} & MandiWeatherCopy &
+  EscalationCopy &
+  VoiceAgentCopy;
 
-type AdvisoryCopyBase = Omit<AdvisoryCopy, keyof MandiWeatherCopy>;
+type AdvisoryCopyBase = Omit<
+  AdvisoryCopy,
+  keyof MandiWeatherCopy | keyof EscalationCopy | keyof VoiceAgentCopy
+>;
 
 const ADVISORY_CATALOG: Record<AdvisoryLangCode, AdvisoryCopyBase> = {
   hi: {
@@ -503,7 +510,12 @@ const ADVISORY_CATALOG: Record<AdvisoryLangCode, AdvisoryCopyBase> = {
 export function getAdvisoryCopy(lang: string): AdvisoryCopy {
   const code = resolveCatalogLang(lang);
   const base = ADVISORY_CATALOG[code] ?? ADVISORY_CATALOG.hi;
-  return { ...base, ...MANDI_WEATHER_I18N[code] };
+  return {
+    ...base,
+    ...MANDI_WEATHER_I18N[code],
+    ...ESCALATION_I18N[code],
+    ...VOICE_AGENT_I18N[code],
+  };
 }
 
 export { fillAdvisoryTemplate, formatMandiPriceUnavailable } from "@/lib/advisory-mandi-weather-i18n";

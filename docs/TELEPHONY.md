@@ -1,16 +1,75 @@
-# KisanVaani Real Telephony (Twilio)
+# KisanVaani Real Telephony
 
-The demo number **+1 254 272 6372** answers real calls, SMS and WhatsApp with KisanVaani.
+**Vobiz** is the production voice provider. **Twilio** is retained as an optional
+second voice rail and still carries SMS and WhatsApp. Both voice routes render the
+same provider-independent IVR machine in [`lib/telephony/ivr.ts`](../lib/telephony/ivr.ts),
+so the menu, advisory, mandi and weather behaviour is identical on either rail.
+
+```
+lib/telephony/
+  provider.ts   VoiceTurn / IncomingCallEvent contract — no vendor names above this
+  vobiz.ts      VobizXML rendering, HMAC-SHA256 signature validation, REST client
+  twilio.ts     TwiML rendering (fallback rail)
+  ivr.ts        the shared menu machine → runAdvisoryStep()
+  tts.ts        Gemini speech synthesis for Indian-language <Play> prompts
+```
 
 ## Endpoints
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/api/telephony/voice` | POST (form-encoded) | Voice IVR. Stateless: `?step=menu` and `?step=answer` drive the menu. Hindi greeting → press 1 / speak a problem (Gemini advisory) or press 2 (pan-India mandi: speak district → crop → live data.gov.in price). |
+| `/api/telephony/vobiz` | POST (form-encoded) | **Vobiz voice IVR.** `?step=menu` / `?step=answer` drive the turn; session state is keyed on `CallUUID`. Validates `X-Vobiz-Signature-V2/V3`. |
+| `/api/telephony/tts` | GET | WAV audio for `<Play>`. Text is base64url in `t` and HMAC-signed in `sig`; unsigned requests are refused. |
+| `/api/telephony/voice` | POST (form-encoded) | Twilio voice IVR (fallback rail), same machine rendered as TwiML. |
 | `/api/telephony/sms` | POST (form-encoded) | SMS advisory. `Body` → Gemini (≤300 chars, native script; Latin shorthand answered in Hindi Devanagari). |
 | `/api/telephony/whatsapp` | POST (form-encoded) | WhatsApp sandbox. Photo (`NumMedia>0`) → crop diagnosis via `/api/diagnose`; text → same advisory as SMS. |
 
-All three validate `X-Twilio-Signature` (HMAC-SHA1 over the URL + sorted form params) and return 403 TwiML on mismatch. If `TWILIO_AUTH_TOKEN` is not set in the server environment, validation is skipped so local dev works. Any Gemini failure degrades to canned Hindi fallbacks — the number always answers.
+The Twilio routes validate `X-Twilio-Signature` (HMAC-SHA1 over the URL + sorted form params) and return 403 TwiML on mismatch. If `TWILIO_AUTH_TOKEN` is not set, validation is skipped so local dev works. Any Gemini failure degrades to canned Hindi fallbacks — the number always answers.
+
+## Vobiz setup
+
+1. Developer Console at [console.vobiz.ai](https://console.vobiz.ai) → copy the **Auth ID** and **Auth Token** into `VOBIZ_AUTH_ID` / `VOBIZ_AUTH_TOKEN`.
+2. Rent a DID number under **Phone Numbers**.
+3. Create an application whose `answer_url` is this deployment:
+
+```bash
+curl -X POST "https://api.vobiz.ai/api/v1/Account/$VOBIZ_AUTH_ID/Application/" -H "X-Auth-ID: $VOBIZ_AUTH_ID" -H "X-Auth-Token: $VOBIZ_AUTH_TOKEN" -H "Content-Type: application/json" -d '{"app_name":"kisanvaani","answer_url":"https://kisan-vaani-main.vercel.app/api/telephony/vobiz","answer_method":"POST"}'
+```
+
+4. Attach the rented number to the returned `app_id`, then call it.
+
+### Signature validation
+
+Vobiz signs the callback URL, query string stripped:
+
+```
+X-Vobiz-Signature-V2 = base64(HMAC-SHA256(authToken, baseURL + nonce))
+X-Vobiz-Signature-V3 = base64(HMAC-SHA256(authToken, baseURL + "." + nonce))
+```
+
+with the nonce in `X-Vobiz-Signature-V2-Nonce` / `-V3-Nonce`. Either version is accepted; comparison is constant-time. `https` is always tried as the scheme (Vobiz only issues HTTPS callbacks) plus the forwarded scheme, so a proxy reporting `http` cannot cause a false rejection. With `VOBIZ_AUTH_TOKEN` unset, validation is skipped for local dev.
+
+### Simulating a Vobiz call locally
+
+With `VOBIZ_AUTH_TOKEN` unset, no signature header is needed:
+
+```bash
+curl -s -X POST "http://localhost:3000/api/telephony/vobiz" --data-urlencode "CallUUID=CALL123" --data-urlencode "From=+919999999999"
+```
+
+Then walk the menu — press 2, speak a district, speak a crop:
+
+```bash
+curl -s -X POST "http://localhost:3000/api/telephony/vobiz?step=menu&lang=hi" --data-urlencode "CallUUID=CALL123" --data-urlencode "InputType=dtmf" --data-urlencode "Digits=2"
+```
+
+```bash
+curl -s -X POST "http://localhost:3000/api/telephony/vobiz?step=menu&lang=hi" --data-urlencode "CallUUID=CALL123" --data-urlencode "InputType=speech" --data-urlencode "Speech=Sehore"
+```
+
+### Why prompts are `<Play>` and not `<Speak>`
+
+Vobiz `<Speak>` supports 16 Western locales only — there is no Indian voice. IVR prompts are therefore synthesised by `/api/telephony/tts` (Gemini TTS → PCM 24 kHz → WAV) and played with `<Play>`. Each prompt is split on sentence boundaries so every audio URL stays short, and the URLs are HMAC-signed. Without `GEMINI_API_KEY` the renderer falls back to `<Speak language="en-US">`, which mispronounces Indic scripts — so a Gemini key is effectively required for a usable Indian-language phone line.
 
 ## Pointing the number at a deployment
 
