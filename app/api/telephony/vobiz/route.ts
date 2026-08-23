@@ -41,16 +41,24 @@ export async function POST(req: NextRequest) {
   }
 
   const event = vobizProvider.parseEvent(params);
+  const step = stepOf(req.nextUrl.searchParams.get("step"));
+
+  console.log(
+    `[VOBIZ-INBOUND] CallId=${event.callId} Step=${step} From=${event.from} Digits='${event.digits}' Speech='${event.speech}' Confidence=${event.speechConfidence} RawKeys=${Object.keys(params).join(",")}`,
+  );
 
   try {
     const turn = await handleIvrTurn({
       provider: "vobiz",
       event,
-      step: stepOf(req.nextUrl.searchParams.get("step")),
+      step,
       baseUrl,
       webhookPath: WEBHOOK_PATH,
       lang,
     });
+    console.log(
+      `[VOBIZ-OUTBOUND] CallId=${event.callId} Spoken="${turn.prompts[0]?.text?.slice(0, 80)}..." Hangup=${turn.hangup}`,
+    );
     return vobizProvider.render(turn, { baseUrl });
   } catch (err) {
     // Structured diagnostics without credentials or caller PII beyond the call id.

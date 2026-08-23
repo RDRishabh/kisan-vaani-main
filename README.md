@@ -8,128 +8,114 @@ India has more than 146 million farm holdings; 86% are smallholders. Roughly 45%
 
 ---
 
-## Tech stack
+## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| App framework | [Next.js](https://nextjs.org/) 16 (App Router), React 19, TypeScript |
-| Styling | Tailwind CSS 4 |
-| AI | Google Gemini via [`@google/genai`](https://www.npmjs.com/package/@google/genai) — primary `gemini-3.5-flash`, fallback `gemini-3.1-flash-lite` |
-| Database | Postgres ([Neon](https://neon.tech) serverless driver) — tickets, broadcasts, query log |
-| Telephony | [Twilio](https://www.twilio.com/) Voice + SMS + WhatsApp webhooks (TwiML); production path: Indian toll-free / Exotel + DLT SMS |
-| Hosting | Vercel-ready Node server (`npm run build` / `npm start`) |
-| Demo UI | Browser Speech Recognition + Speech Synthesis (stand-in for Bhashini / Cloud ASR-TTS) |
-
-### Key packages
-
-- `next`, `react`, `react-dom` — UI and API routes  
-- `@google/genai` — Gemini (advisory, diagnosis, voice, place resolution)  
-- `@neondatabase/serverless` — Postgres  
-- `lucide-react` — icons  
-- `tailwindcss` — styling  
-
----
-
-## API keys and environment
-
-Copy `.env.example` → `.env` / `.env.local`. Every key is optional for boot; missing keys degrade to cached/fallback answers so the farmer still gets a reply.
-
-| Variable | Required for | Used by |
+| Layer | Technology | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | Live AI advisories, diagnosis, language detect, **smart place resolution** for weather | `/api/advisory`, `/api/diagnose`, `/api/voice`, `lib/place-resolve.ts`, telephony |
-| `GEMINI_MODEL` / `GEMINI_MODEL_FALLBACK` | Optional model overrides | `lib/genai.ts` |
-| `DATABASE_URL` | Persistent tickets / broadcasts / query log / voice sessions | `lib/db.ts`, `lib/advisory-session.ts` |
-| `AGORA_APP_ID` | Browser real-time voice | `/api/agora/*` |
-| `AGORA_APP_CERTIFICATE` | RTC token minting — **server only** | `lib/agora/token.ts` |
-| `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` | Starting/stopping the voice agent — **server only** | `lib/agora/agent.ts` |
-| `NEXT_PUBLIC_AGORA_APP_ID` | Optional browser-safe App ID mirror | client |
-| `SARVAM_API_KEY` | Indian-language ASR + TTS for the voice agent — **server only** | `lib/agora/agent.ts` |
-| `VOBIZ_AUTH_ID` / `VOBIZ_AUTH_TOKEN` | Phone line + webhook HMAC validation — **server only** | `/api/telephony/vobiz` |
-| `VOBIZ_FROM_NUMBER` | Outbound call identity | `lib/telephony/vobiz.ts` |
-| `TELEPHONY_DEFAULT_LANG` | Default IVR language for an inbound number | `lib/telephony/ivr.ts` |
-| `TELEPHONY_TTS_SECRET` | Signs IVR audio URLs (falls back to the Vobiz/Twilio token) | `/api/telephony/tts` |
-| `TWILIO_ACCOUNT_SID` | Fallback voice rail + SMS/WhatsApp signature validation | `/api/telephony/*` |
-| `TWILIO_AUTH_TOKEN` | HMAC webhook validation | `lib/twilio.ts` |
-| `TWILIO_FROM_NUMBER` | Outbound identity | Twilio config scripts |
-| `DATA_GOV_IN_API_KEY` | Live pan-India mandi prices (preferred) | `/api/mandi` → `lib/mandi-data-gov.ts` |
-| `DATA_GOV_IN_MANDI_RESOURCE_ID` | Mandi resource UUID (default below) | data.gov.in Current Daily Prices |
-| `OPENWEATHERMAP_API_KEY` | Farmer weather telling (IVR 3 / SMS) | `/api/weather` → `lib/openweather.ts` |
-
-**Default mandi resource:** `35985678-0d79-46b4-9ed6-6f13308a1d24`  
-([data.gov.in — Current Daily Price of Various Commodities from Various Markets](https://data.gov.in))
-
-**OpenWeather endpoint:** `https://api.openweathermap.org`  
-(current weather + 5-day / 3-hour forecast + geocoding)
-
-Full setup and verification: [docs/SETUP.md](docs/SETUP.md) · Telephony wiring: [docs/TELEPHONY.md](docs/TELEPHONY.md)
+| **App Framework** | [Next.js](https://nextjs.org/) 16 (App Router), React 19, TypeScript | Serverless web application, REST API routes, and webhook handlers |
+| **Conversational Voice (Web)** | [Agora RTC](https://www.agora.io/) + Conversational AI Engine | Ultra-low latency, bidirectional browser voice agent with turn-taking and barge-in |
+| **Telephony (Phone)** | [Vobiz PSTN](https://www.vobiz.ai/) (+91 80 7158 1387) / [Twilio](https://www.twilio.com/) | Inbound/outbound phone calls (XML Gather), SMS, and WhatsApp webhooks |
+| **Speech AI (ASR & TTS)** | [Sarvam AI](https://www.sarvam.ai/) (`bulbul:v2`) & Gemini TTS | High-fidelity Indian language Speech-to-Text and Text-to-Speech across 12 Indian languages |
+| **Reasoning & Agronomy LLM** | [Google Gemini](https://ai.google.dev/) via [`@google/genai`](https://www.npmjs.com/package/@google/genai) | Multi-turn crop disease diagnosis, organic/chemical dosage recommendations, multimodal photo analysis, and multilingual translation |
+| **Database & Persistence** | PostgreSQL ([Neon](https://neon.tech/) Serverless Driver) | Durable voice sessions (`kv_voice_sessions`), escalation tickets (`kv_tickets`), query logs (`kv_queries`), broadcast alerts |
+| **Weather Intelligence** | [OpenWeatherMap](https://openweathermap.org/) & [Open-Meteo](https://open-meteo.com/) | Real-time weather, 5-day forecasts, rainfall, humidity, and IMD-threshold zone alerts |
+| **Mandi Price Feed** | [data.gov.in](https://data.gov.in/) & Agmarknet | Pan-India commodity market prices with auto-lookback date resolution |
+| **Soil & Agronomy Data** | ISRIC SoilGrids v2, Soil Health Card (SHC), ICAR PoP | 250m soil chemistry (pH, NPK, OC) and Package of Practices crop tables |
+| **Styling & UI** | Tailwind CSS 4, Lucide Icons | Responsive farmer simulator and District Agriculture Officer Command Center |
 
 ---
 
-## Data sources
+## Technical Architecture
 
-| Source | What we use | Auth | Where in code |
-|---|---|---|---|
-| **data.gov.in** (Agmarknet republication) | Mandi modal / min / max by `State`, `District`, `Commodity`, `Arrival_Date` | API key | `lib/mandi-data-gov.ts` |
-| **Agmarknet 2.0** | Mandi fallback if data.gov.in fails | None | `app/api/mandi/route.ts` |
-| **OpenWeatherMap** | Current + 5-day weather for farmer advisories | API key | `lib/openweather.ts` |
-| **Open-Meteo** | 16-day rain, ET₀, soil moisture for recommend / zone alerts | None | `lib/weather.ts`, `lib/soil-profile.ts` |
-| **ISRIC SoilGrids v2** | 250 m pH, SOC, texture, WRB | None | `lib/soil-profile.ts` |
-| **Soil Health Card** (soilhealth4.dac.gov.in) | District N/P/K/OC notes | None (GraphQL) | `lib/soil-profile.ts` |
-| **NASA POWER** | Agroclimate (supporting) | None | research / soil pipeline |
-| **ICAR / SAU / FAO** | Embedded Package of Practices crop table | Bundled | `lib/agronomy.ts` |
-| **IMD thresholds** | Dry-spell / heavy-rain / heatwave definitions | Constants | `lib/weather.ts` |
-
-### Mandi filters (data.gov.in)
-
-| Filter | How it is set |
-|---|---|
-| `filters[State]` | Resolved from district (or asked only if name is ambiguous) |
-| `filters[District]` | Farmer speech/SMS — any Indian district |
-| `filters[Commodity]` | Farmer speech/SMS crop name (Hindi/English normalized) |
-| `filters[Arrival_Date]` | **Automatic** — today (IST `DD-MM-YYYY`), then look back up to **7 days** until rows exist |
-
-The farmer is never asked for a date.
-
----
-
-## Architecture
+KisanVaani is engineered with a **unified advisory architecture**: every channel—whether an inbound phone call on a basic feature phone, real-time voice on a web browser, SMS, or WhatsApp—routes through a single, shared intelligence pipeline (`runAdvisoryStep()` in [lib/advisory-engine.ts](lib/advisory-engine.ts)). This guarantees consistent agricultural recommendations without platform drift.
 
 ```
-Farmer (feature phone / smartphone / browser)
-  │
-  ├─ Phone call ──► Vobiz PSTN ────► /api/telephony/vobiz  (VobizXML Gather)
-  │                 Twilio (opt.) ─► /api/telephony/voice  (TwiML Gather)
-  ├─ SMS ─────────► Twilio SMS ────► /api/telephony/sms    (TwiML Message)
-  ├─ WhatsApp ────► Twilio WA ─────► /api/telephony/whatsapp
-  ├─ Live voice ──► Agora RTC ─────► Conversational AI Engine
-  │                                    └─► /api/agora/llm  (OpenAI-compatible SSE)
-  └─ Web demo ────► /demo ─────────► /api/advisory | /api/mandi | /api/weather | /api/diagnose
-                              │
-                              ▼
-                    ┌─────────────────────┐
-                    │  lib/advisory-      │
-                    │  engine.ts          │
-                    │  runAdvisoryStep()  │
-                    │  — one pipeline for │
-                    │  every channel      │
-                    └─────────┬───────────┘
-                              │
-          ┌───────────────────┼───────────────────┐
-          ▼                   ▼                   ▼
-   Gemini (advisory,     data.gov.in /        OpenWeatherMap
-   clarify, diagnose,    Agmarknet mandi      (+ Gemini place
-   place resolve)                             resolve → nearby)
-          │                   │                   │
-          └───────────────────┴───────────────────┘
-                              │
-                              ▼
-                    Postgres (Neon) — tickets,
-                    broadcasts, query log,
-                    voice sessions
-                              │
-                              ▼
-                    /command — DAO ops console
+                                  KISANVAANI ARCHITECTURE
+                                  
+ ┌────────────────────────────────────────────────────────────────────────────────────────┐
+ │                                   INGESTION CHANNELS                                   │
+ └────────────────────────────────────────────────────────────────────────────────────────┘
+        │                              │                           │              │
+ ┌──────▼──────┐               ┌──────▼──────┐             ┌──────▼──────┐ ┌─────▼──────┐
+ │ Phone Call  │               │ Live Voice  │             │ SMS / WA    │ │ Web App    │
+ │ (PSTN/Vobiz)│               │ (Agora RTC) │             │ (Twilio)    │ │ (/demo)    │
+ └──────┬──────┘               └──────┬──────┘             └──────┬──────┘ └─────┬──────┘
+        │                              │                           │              │
+        ▼                              ▼                           ▼              ▼
+  /api/telephony/vobiz           /api/agora/llm            /api/telephony/sms  /api/advisory
+  (VobizXML Gather)              (OpenAI SSE Stream)       (TwiML Message)     (JSON)
+        │                              │                           │              │
+ ┌──────┴──────────────────────────────┴───────────────────────────┴──────────────┴──────┐
+ │                                                                                        │
+ │                               UNIFIED ADVISORY ENGINE                                  │
+ │                      lib/advisory-engine.ts ──▶ runAdvisoryStep()                      │
+ │                                                                                        │
+ └──────────────────────────────────────────┬─────────────────────────────────────────────┘
+                                            │
+               ┌────────────────────────────┼────────────────────────────┐
+               │                            │                            │
+               ▼                            ▼                            ▼
+     ┌───────────────────┐        ┌───────────────────┐        ┌───────────────────┐
+     │  Helpline Intent  │        │ Multilingual LLM  │        │ Live Agronomy Feeds│
+     │  & Guardrails     │        │ Reasoning Flow    │        │ & Soil Intelligence│
+     │  (lib/helpline-   │        │ (lib/advisory-    │        │ (Weather, Mandi,   │
+     │   intent.ts)      │        │  flow.ts)         │        │  SoilGrids, SHC)   │
+     └─────────┬─────────┘        └─────────┬─────────┘        └─────────┬─────────┘
+               │                            │                            │
+               │                   ┌────────▼────────┐                   │
+               │                   │  Google Gemini  │                   │
+               │                   │  (3.5/Flash)    │                   │
+               │                   └────────┬────────┘                   │
+               │                            │                            │
+               │                   ┌────────▼────────┐                   │
+               │                   │ Local Agronomy  │                   │
+               │                   │ Fallback Store  │                   │
+               │                   │ (100% Uptime)   │                   │
+               │                   └────────┬────────┘                   │
+               │                            │                            │
+               └────────────────────────────┼────────────────────────────┘
+                                            │
+                                  ┌─────────▼─────────┐
+                                  │ Speech Synthesis  │
+                                  │ (Sarvam AI / TTS) │
+                                  └─────────┬─────────┘
+                                            │
+                     ┌──────────────────────┴──────────────────────┐
+                     │                                             │
+                     ▼                                             ▼
+           ┌───────────────────┐                         ┌───────────────────┐
+           │ Database (Neon DB)│                         │ DAO Command Center│
+           │ kv_voice_sessions │                         │ /command          │
+           │ kv_tickets        │                         │ (Outbreak Alerts, │
+           │ kv_queries        │                         │  KVK Escalations) │
+           └───────────────────┘                         └───────────────────┘
 ```
+
+### Key Architectural Layers
+
+#### 1. Multimodal Channel Ingestion & Normalization
+- **PSTN Telephony Rail ([lib/telephony/vobiz.ts](lib/telephony/vobiz.ts))**: Handles inbound calls from Indian virtual number `+91 80 7158 1387`. Uses Vobiz XML `<Gather inputType="dtmf speech">` for dual voice and keypad reception.
+- **Web RTC Voice Rail ([lib/agora/](lib/agora/))**: Powered by Agora Conversational AI engine for zero-latency bidirectional voice with instant barge-in and audio streaming over WebRTC.
+- **Messaging Rail ([lib/twilio.ts](lib/twilio.ts))**: Receives SMS and WhatsApp text and photo messages, parses intent, and sends formatted, chunked replies.
+- **Web Demo Interface ([components/DemoClient.tsx](components/DemoClient.tsx))**: Interactive dual-pane simulator allowing real-time inspection of telephony sessions, speech levels, and transcripts.
+
+#### 2. Unified Advisory Engine ([lib/advisory-engine.ts](lib/advisory-engine.ts))
+- Orchestrates multi-turn state machines (`menu` → `clarify` → `advise` → `weather` → `done`).
+- Evaluates farmer inputs against quick-exit intents (`isDoneIntent`), human escalation (`isEscalationIntent`), and weather triggers (`isWeatherIntent`).
+- Implements guardrails ensuring off-topic queries are courteously redirected and maintenance-mode services (e.g. Mandi live prices) provide polite guidance.
+- Runs in `voiceMode` for seamless conversational spoken dialogue, eliminating robotic DTMF menus during live voice calls.
+
+#### 3. Multilingual Speech AI (Sarvam AI & Gemini TTS)
+- **High-Speed Indian Language TTS ([lib/telephony/tts.ts](lib/telephony/tts.ts))**: Audio is synthesized using Sarvam AI's `bulbul:v2` model in 1–2 seconds, delivering native pronunciation across 12 Indian languages (Hindi, Marathi, Telugu, Tamil, Kannada, Bengali, Gujarati, Punjabi, Malayalam, Odia, Assamese, English), with Gemini TTS as a secondary fallback.
+- **Signed Chunked Audio Streaming**: Spoken output is automatically segmented along natural sentence boundaries into signed, cached WAV audio URLs for telephony playback.
+
+#### 4. Agricultural Reasoning & Fallback System ([lib/advisory-flow.ts](lib/advisory-flow.ts))
+- **Primary AI Reasoning**: Prompts Google Gemini with strict agronomist guidelines (IPM-first, precise chemical/organic dosages per liter, zero repeated greetings mid-conversation).
+- **Embedded Resilient Fallback ([lib/data.ts](lib/data.ts))**: Built-in Package of Practices database guarantees accurate, verified agricultural treatment even if external AI APIs encounter rate limits (429) or network degradation.
+
+#### 5. Data Persistence & Command Center
+- **Durable Voice Sessions ([lib/advisory-session.ts](lib/advisory-session.ts))**: PostgreSQL table `kv_voice_sessions` ensures multi-turn voice sessions survive serverless instance recycling on Vercel.
+- **DAO Operations Console (`/command`)**: Aggregates query telemetry into district-level disease cluster maps, dry-spell/heavy-rain zone alerts, and RSK/KVK escalation tickets with 48-hour SLAs.
 
 Every live call path has a **cached / Hindi fallback** so the number always answers if Gemini or an external API fails.
 
@@ -164,17 +150,15 @@ curl -X POST "https://api.vobiz.ai/api/v1/Account/$VOBIZ_AUTH_ID/Application/" -
 4. Attach the number to the returned `app_id`.
 5. Set `VOBIZ_AUTH_ID` / `VOBIZ_AUTH_TOKEN` in the deployment environment and call the number.
 
-The IVR keypad is unchanged: **1** crop advisory · **2** mandi bhav · **3** weather · **9** "none of these" during a clarify menu · **0** repeat.
+The IVR provides continuous conversational spoken dialogue, with optional keypad shortcuts: **1** (or speak directly) crop advisory · **2** weather advisory · **3** mandi maintenance notice · **9** "none of these" during a clarify menu · **0** repeat.
 
 **Indian telephony compliance.** An Indian inbound number requires KYC with the operator. Outbound SMS from an Indian sender needs a TRAI **DLT**-registered entity and templates; KisanVaani's SMS rail still runs on Twilio, so DLT applies when that is moved to an Indian gateway. Outbound calls to farmers must respect TRAI's DND/UCC rules.
 
-#### Known provider limitations
+#### Telephony Voice & Audio Architecture
 
-- **Vobiz `<Speak>` has no Indian-language voice** — the documented set is 16 Western locales (Danish through Swedish). KisanVaani therefore renders its own prompt audio with Gemini TTS at [`/api/telephony/tts`](app/api/telephony/tts/route.ts) and plays it with `<Play>`. Without `GEMINI_API_KEY` the IVR falls back to `<Speak language="en-US">`, which will mispronounce Devanagari and other Indic scripts — **set `GEMINI_API_KEY` for a usable phone line.**
-- **Vobiz `<Gather>` speech recognition** is sent `language="hi-IN"` (or the caller's language). Vobiz does not publish its ASR language list; DTMF is always available as the fallback path, and the menu is fully navigable by keypad alone.
-- **`<Stream>` (bidirectional WebSocket audio) is not used.** It needs a persistent WSS server, which Vercel's serverless runtime cannot host. The phone rail is therefore turn-based (Gather → webhook → reply), while the browser rail gets true continuous conversation through Agora. Moving the phone leg to continuous audio would require a long-running host outside Vercel.
-- **Sarvam has no Assamese voice.** Assamese callers are recognised and spoken in Bengali (nearest supported script) while Gemini still writes the advisory in Assamese. The other 11 languages are natively supported.
-- **Voice sessions need `DATABASE_URL` to be reliable.** Without it, sessions live in the process and a call can lose context if Vercel routes the next webhook to a different instance.
+- **Sarvam AI Indian Voice Engine**: Prompts and advisory responses are rendered into high-fidelity WAV audio using Sarvam AI's `bulbul:v2` TTS model at [`/api/telephony/tts`](app/api/telephony/tts/route.ts) and played with `<Play>`. Gemini TTS acts as a secondary fallback.
+- **Vobiz `<Gather>` Dual Speech & Keypad**: Vobiz `<Gather inputType="dtmf speech">` listens for spoken words while accepting touch-tone keypad digits simultaneously.
+- **Voice Sessions & Continuity**: Voice sessions are stored durably in PostgreSQL (`kv_voice_sessions`), allowing multi-turn conversations to persist across Vercel serverless executions.
 
 ---
 

@@ -84,8 +84,11 @@ function gatherElement(turn: VoiceTurn, ctx: RenderContext): string {
     `action="${escapeXml(g.action)}"`,
     `method="POST"`,
     `inputType="${inputTypeAttr(g)}"`,
-    `executionTimeout="${g.timeoutSec ?? 30}"`,
+    `language="${g.speechLang ?? "hi-IN"}"`,
+    `speechModel="phone_call"`,
     `speechEndTimeout="3"`,
+    `executionTimeout="${g.timeoutSec ?? 30}"`,
+    `hints="कपास,धान,गेहूं,सोयाबीन,मक्का,टमाटर,मिर्च,रोग,कीट,खाद,दवा,छिड़काव,मौसम,पत्ती,पीली,cotton,paddy,wheat,pest,disease,weather"`,
   ];
   const inner = turn.prompts.map((p) => promptElements(p, ctx)).join("");
   return `<Gather ${attrs.join(" ")}>${inner}</Gather>`;
