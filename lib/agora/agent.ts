@@ -115,14 +115,19 @@ export async function startAgent(params: StartAgentParams): Promise<StartAgentRe
         params: { model: "kisanvaani-advisory" },
       },
       // Interruption disabled to prevent ambient background noise from cutting off speech
-      interruption: { enable: false },
+      // Barge-in. This MUST stay enabled: with it off the engine ignores the
+      // farmer until the agent has finished its whole reply, which on a 60-word
+      // agronomy answer means talking over them for ~20 seconds.
+      interruption: { enable: true, mode: "start_of_speech" },
       turn_detection: {
         mode: "default",
         config: {
           start_of_speech: { mode: "vad" },
           end_of_speech: {
             mode: "semantic",
-            silence_duration_ms: 1800,
+            // 1800ms felt like the agent had not heard them. 700ms still lets a
+            // farmer pause mid-sentence but responds far more promptly.
+            silence_duration_ms: 700,
             max_duration_ms: 35000,
           },
         },

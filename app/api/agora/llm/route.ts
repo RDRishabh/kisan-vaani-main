@@ -105,7 +105,10 @@ function metadataChunk(id: string): string {
     id,
     object: "chat.completion.custom_metadata",
     choices: [],
-    metadata: { interruptable: false },
+    // MUST stay true. This is the per-reply switch: setting it false tells the
+    // engine the farmer may not cut in, which overrides the agent's own
+    // interruption config and makes every answer unstoppable.
+    metadata: { interruptable: true },
   };
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
@@ -239,6 +242,29 @@ export async function POST(req: NextRequest) {
     updatedAt: now,
   };
 
+  // Publish what the farmer just said BEFORE running the advisory.
+  // Gemini takes a few seconds; writing the transcript only afterwards meant the
+  // farmer watched a blank panel and could not tell whether they had been heard.
+  // This lands in the panel on the next poll (~0.5s), which is the "it heard me"
+  // signal. Fire-and-forget: a slow write must never delay the spoken reply.
+  const heardAt = Date.now();
+  if (channel) {
+    active.state.transcript = appendTranscript(active.state.transcript, [
+      { role: "farmer", text: farmerText, at: heardAt },
+    ]);
+    void saveVoiceSession({
+      callId: active.callId,
+      provider: "agora",
+      callerPhone: active.callerPhone,
+      lang: active.lang,
+      currentIntent: active.currentIntent,
+      currentStep: active.currentStep,
+      state: active.state,
+    }).catch(() => {
+      // The reply still goes out; the panel just shows this turn a beat later.
+    });
+  }
+
   try {
     const result = await Promise.race([
       runAdvisoryStep({
@@ -267,10 +293,9 @@ export async function POST(req: NextRequest) {
     ]);
 
     applyToSession(active, result, farmerText);
-    const at = Date.now();
+    // The farmer's line was already appended above; only the reply is new here.
     active.state.transcript = appendTranscript(active.state.transcript, [
-      { role: "farmer", text: farmerText, at },
-      { role: "advisor", text: result.text, at: at + 1 },
+      { role: "advisor", text: result.text, at: Math.max(Date.now(), heardAt + 1) },
     ]);
     if (channel) {
       await saveVoiceSession({
