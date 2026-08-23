@@ -5,10 +5,10 @@ export const T: Record<Lang, Record<string, string>> = {
   hi: {
     welcome: "किसानवाणी में आपका स्वागत है",
     ivrGreeting:
-      "नमस्ते! किसानवाणी में आपका स्वागत है। फसल की समस्या बताने के लिए एक दबाएँ। मंडी भाव के लिए दो दबाएँ। मौसम सलाह के लिए तीन दबाएँ।",
+      "नमस्ते! किसानवाणी में आपका स्वागत है। अपनी फसल की समस्या या सवाल पूछने के लिए एक दबाएँ या सीधे बोलें। मौसम सलाह के लिए दो दबाएँ।",
     ivrAskProblem: "बीप के बाद अपनी फसल की समस्या बताएँ।",
     ivrThinking: "आपकी समस्या समझी जा रही है, कृपया प्रतीक्षा करें...",
-    callEnded: "कॉल समाप्त। धन्यवाद!",
+    callEnded: "किसानवाणी से जुड़ने के लिए धन्यवाद। अच्छी फसल की शुभकामनाएँ!",
     dialing: "डायल हो रहा है...",
     connected: "कनेक्टेड — किसानवाणी IVR",
     speakNow: "अब बोलिए...",
@@ -20,10 +20,10 @@ export const T: Record<Lang, Record<string, string>> = {
   en: {
     welcome: "Welcome to KisanVaani",
     ivrGreeting:
-      "Namaste! Welcome to KisanVaani. Press 1 to describe a crop problem. Press 2 for mandi prices. Press 3 for weather advisory.",
+      "Namaste! Welcome to KisanVaani. Press 1 or speak directly to describe your crop problem. Press 2 for weather advisory.",
     ivrAskProblem: "After the beep, describe your crop problem.",
     ivrThinking: "Understanding your problem, please wait...",
-    callEnded: "Call ended. Thank you!",
+    callEnded: "Thank you for contacting KisanVaani. Happy farming!",
     dialing: "Dialling...",
     connected: "Connected — KisanVaani IVR",
     speakNow: "Speak now...",
@@ -35,10 +35,10 @@ export const T: Record<Lang, Record<string, string>> = {
   mr: {
     welcome: "किसानवाणी मध्ये आपले स्वागत आहे",
     ivrGreeting:
-      "नमस्कार! किसानवाणी मध्ये आपले स्वागत आहे. पिकाची समस्या सांगण्यासाठी एक दाबा. बाजारभावासाठी दोन दाबा. हवामान सल्ल्यासाठी तीन दाबा.",
+      "नमस्कार! किसानवाणी मध्ये आपले स्वागत आहे. पिकाची समस्या सांगण्यासाठी 1 दाबा किंवा थेट बोला. हवामान सल्ल्यासाठी 2 दाबा.",
     ivrAskProblem: "बीप नंतर तुमच्या पिकाची समस्या सांगा.",
     ivrThinking: "तुमची समस्या समजून घेतली जात आहे, कृपया थांबा...",
-    callEnded: "कॉल समाप्त. धन्यवाद!",
+    callEnded: "किसानवाणीशी जोडल्याबद्दल धन्यवाद. चांगल्या पिकासाठी शुभेच्छा!",
     dialing: "डायल होत आहे...",
     connected: "कनेक्टेड — किसानवाणी IVR",
     speakNow: "आता बोला...",
@@ -50,10 +50,10 @@ export const T: Record<Lang, Record<string, string>> = {
   te: {
     welcome: "కిసాన్‌వాణికి స్వాగతం",
     ivrGreeting:
-      "నమస్తే! కిసాన్‌వాణికి స్వాగతం. పంట సమస్య చెప్పడానికి ఒకటి నొక్కండి. మండి ధరల కోసం రెండు నొక్కండి. వాతావరణ సలహా కోసం మూడు నొక్కండి.",
+      "నమస్తే! కిసాన్‌వాణికి స్వాగతం. పంట సమస్య చెప్పడానికి 1 నొక్కండి లేదా నేరుగా మాట్లాడండి. వాతావరణ సలహా కోసం 2 నొక్కండి.",
     ivrAskProblem: "బీప్ తర్వాత మీ పంట సమస్యను చెప్పండి.",
     ivrThinking: "మీ సమస్యను అర్థం చేసుకుంటున్నాం, దయచేసి వేచి ఉండండి...",
-    callEnded: "కాల్ ముగిసింది. ధన్యవాదాలు!",
+    callEnded: "కిసాన్‌వాణికి కాల్ చేసినందుకు ధన్యవాదాలు. శుభాకాంక్షలు!",
     dialing: "డయల్ అవుతోంది...",
     connected: "కనెక్ట్ అయింది — కిసాన్‌వాణి IVR",
     speakNow: "ఇప్పుడు మాట్లాడండి...",

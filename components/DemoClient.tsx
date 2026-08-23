@@ -531,23 +531,23 @@ export default function DemoClient() {
         resetAdvisory();
         return;
       }
-      if (digit === "2" || /mandi|bhav|price/i.test(label)) {
+      if (digit === "2" || /weather|mausam|havaman|varsha|rain/i.test(label)) {
         if (channel === "ivr") {
           stopSpeaking();
-          setBubbles((b) => [...b, { who: "farmer", text: `[ ${digit} ]` }]);
           resetAdvisory();
-          beginMandiIvr();
+          weatherListenRef.current = true;
+          setCallState("listening");
+          const ask = withIvrRepeatHint(weatherAsk("ivr", ivrLayoutLang()), ivrLayoutLang());
+          setBubbles((b) => [...b, { who: "farmer", text: `[ ${digit} ]` }, { who: "ivr", text: ask }]);
+          speakIvr(ask);
         } else {
-          setSmsThread((th) => [...th, { who: "farmer", text: digit }]);
+          setSmsThread((th) => [
+            ...th,
+            { who: "farmer", text: digit },
+            { who: "kisanvaani", text: weatherAsk("sms", smsLayoutLang()) },
+          ]);
           resetAdvisory();
-          setSmsSending(true);
-          try {
-            const data = await callAdvisory(digit, "sms");
-            applyAdvisoryResponse(data, "sms", digit);
-          } catch {
-            /* ignore */
-          }
-          setSmsSending(false);
+          setAdvisoryPhase("weather");
         }
         return;
       }
@@ -631,17 +631,18 @@ export default function DemoClient() {
     if (k === "2") {
       stopSpeaking();
       resetAdvisory();
-      setBubbles((b) => [...b, { who: "farmer", text: `[ ${k} ]` }]);
-      beginMandiIvr();
-    }
-    if (k === "3") {
-      stopSpeaking();
-      resetAdvisory();
       weatherListenRef.current = true;
       setCallState("listening");
       const ask = withIvrRepeatHint(weatherAsk("ivr", ivrLayoutLang()), ivrLayoutLang());
       setBubbles((b) => [...b, { who: "farmer", text: `[ ${k} ]` }, { who: "ivr", text: ask }]);
       speakIvr(ask);
+    }
+    if (k === "3") {
+      stopSpeaking();
+      resetAdvisory();
+      const prompt = withIvrRepeatHint(getAdvisoryCopy(ivrLayoutLang()).mandiUnavailable, ivrLayoutLang());
+      setBubbles((b) => [...b, { who: "farmer", text: `[ ${k} ]` }, { who: "ivr", text: prompt }]);
+      speakIvr(prompt);
     }
   };
 

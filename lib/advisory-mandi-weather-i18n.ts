@@ -38,7 +38,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   hi: {
     weatherUnavailable: "मौसम अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
     weatherServiceUnavailable: "मौसम सेवा अभी उपलब्ध नहीं है।",
-    mandiUnavailable: "मंडी भाव अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
+    mandiUnavailable: "मंडी भाव सेवा अभी रखरखाव में है। आप अपनी फसल की बीमारी, खाद, कीट नियंत्रण या मौसम के बारे में पूछ सकते हैं।",
     mandiPriceUnavailable:
       "{crop} का भाव {district} के लिए अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
     ivrMandiAskState:
@@ -62,7 +62,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   en: {
     weatherUnavailable: "Weather is temporarily unavailable. Please try again shortly.",
     weatherServiceUnavailable: "Weather service is temporarily unavailable.",
-    mandiUnavailable: "Mandi prices are temporarily unavailable. Please try again shortly.",
+    mandiUnavailable: "Mandi price service is currently under maintenance. You can ask about crop diseases, pest control, fertilizers, or weather.",
     mandiPriceUnavailable:
       "{crop} price for {district} is not available yet. Please try again shortly.",
     ivrMandiAskState:
@@ -87,7 +87,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   mr: {
     weatherUnavailable: "हवामान सध्या उपलब्ध नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.",
     weatherServiceUnavailable: "हवामान सेवा सध्या उपलब्ध नाही.",
-    mandiUnavailable: "बाजारभाव सध्या उपलब्ध नाहीत. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.",
+    mandiUnavailable: "बाजारभाव सेवा सध्या देखभालीखाली आहे. आपण पिकांचे आजार, खते, कीड नियंत्रण किंवा हवामानाबद्दल विचारू शकता.",
     mandiPriceUnavailable:
       "{district} साठी {crop} चा भाव सध्या उपलब्ध नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.",
     ivrMandiAskState:
@@ -110,7 +110,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   te: {
     weatherUnavailable: "వాతావరణం ప్రస్తుతం అందుబాటులో లేదు. కొంత సమయం తర్వాత మళ్లీ ప్రయత్నించండి.",
     weatherServiceUnavailable: "వాతావరణ సేవ ప్రస్తుతం అందుబాటులో లేదు.",
-    mandiUnavailable: "మండి ధరలు ప్రస్తుతం అందుబాటులో లేవు. కొంత సమయం తర్వాత మళ్లీ ప్రయత్నించండి.",
+    mandiUnavailable: "మండి ధరల సేవ ప్రస్తుతం నిర్వహణలో ఉంది. మీరు పంట వ్యాధులు, ఎరువులు, పురుగుల నివారణ లేదా వాతావరణం గురించి అడగవచ్చు.",
     mandiPriceUnavailable:
       "{district} కోసం {crop} ధర ఇంకా అందుబాటులో లేదు. కొంత సమయం తర్వాత మళ్లీ ప్రయత్నించండి.",
     ivrMandiAskState:
@@ -133,7 +133,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   ta: {
     weatherUnavailable: "வானிலை தற்போது கிடைக்கவில்லை. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.",
     weatherServiceUnavailable: "வானிலை சேவை தற்போது கிடைக்கவில்லை.",
-    mandiUnavailable: "மண்டி விலைகள் தற்போது கிடைக்கவில்லை. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.",
+    mandiUnavailable: "மண்டி விலை சேவை தற்போது பராமரிப்பில் உள்ளது. நீங்கள் பயிர் நோய்கள், பூச்சி கட்டுப்பாடு, உரங்கள் அல்லது வானிலை பற்றி கேட்கலாம்.",
     mandiPriceUnavailable:
       "{district}க்கான {crop} விலை இன்னும் கிடைக்கவில்லை. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.",
     ivrMandiAskState:
@@ -156,7 +156,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   kn: {
     weatherUnavailable: "ಹವಾಮಾನ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     weatherServiceUnavailable: "ಹವಾಮಾನ ಸೇವೆ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ.",
-    mandiUnavailable: "ಮಂಡಿ ದರಗಳು ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    mandiUnavailable: "ಮಂಡಿ ದರ ಸೇವೆ ಪ್ರಸ್ತುತ ನಿರ್ವಹಣೆಯಲ್ಲಿದೆ. ನೀವು ಬೆಳೆ ರೋಗಗಳು, ಕೀಟ ನಿಯಂತ್ರಣ, ಗೊಬ್ಬರಗಳು ಅಥವಾ ಹವಾಮಾನದ ಬಗ್ಗೆ ಕೇಳಬಹುದು.",
     mandiPriceUnavailable:
       "{district}ಗಾಗಿ {crop} ದರ ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     ivrMandiAskState:
@@ -178,7 +178,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   ml: {
     weatherUnavailable: "കാലാവസ്ഥ ഇപ്പോൾ ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.",
     weatherServiceUnavailable: "കാലാവസ്ഥാ സേവനം ഇപ്പോൾ ലഭ്യമല്ല.",
-    mandiUnavailable: "മണ്ടി വില ഇപ്പോൾ ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.",
+    mandiUnavailable: "മണ്ടി വില സേവനം ഇപ്പോൾ അറ്റകുറ്റപ്പണിയിലാണ്. വിള രോഗങ്ങൾ, കീട നിയന്ത്രണം, വളം അല്ലെങ്കിൽ കാലാവസ്ഥ എന്നിവയെക്കുറിച്ച് നിങ്ങൾക്ക് ചോദിക്കാം.",
     mandiPriceUnavailable:
       "{district} ന് {crop} വില ഇനിയും ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.",
     ivrMandiAskState:
@@ -200,7 +200,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   bn: {
     weatherUnavailable: "আবহাওয়া এখন উপলব্ধ নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।",
     weatherServiceUnavailable: "আবহাওয়া সেবা এখন উপলব্ধ নয়।",
-    mandiUnavailable: "মান্ডির দর এখন উপলব্ধ নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।",
+    mandiUnavailable: "মান্ডির দর পরিষেবা বর্তমানে রক্ষণাবেক্ষণে রয়েছে। আপনি ফসলের রোগ, কীট নিয়ন্ত্রণ, সার বা আবহাওয়া সম্পর্কে জিজ্ঞাসা করতে পারেন।",
     mandiPriceUnavailable:
       "{district} এর জন্য {crop} এর দর এখনও উপলব্ধ নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।",
     ivrMandiAskState:
@@ -222,7 +222,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   gu: {
     weatherUnavailable: "હવામાન હાલમાં ઉપલબ્ધ નથી. થોડી વાર પછી ફરી પ્રયાસ કરો.",
     weatherServiceUnavailable: "હવામાન સેવા હાલમાં ઉપલબ્ધ નથી.",
-    mandiUnavailable: "મંડીના ભાવ હાલમાં ઉપલબ્ધ નથી. થોડી વાર પછી ફરી પ્રયાસ કરો.",
+    mandiUnavailable: "મંડી ભાવ સેવા હાલમાં જાળવણી હેઠળ છે. તમે પાકના રોગો, જીવાત નિયંત્રણ, ખાતર અથવા હવામાન વિશે પૂછી શકો છો.",
     mandiPriceUnavailable:
       "{district} માટે {crop} નો ભાવ હજુ ઉપલબ્ધ નથી. થોડી વાર પછી ફરી પ્રયાસ કરો.",
     ivrMandiAskState:
@@ -244,7 +244,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   pa: {
     weatherUnavailable: "ਮੌਸਮ ਇਸ ਵੇਲੇ ਉਪਲਬਧ ਨਹੀਂ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
     weatherServiceUnavailable: "ਮੌਸਮ ਸੇਵਾ ਇਸ ਵੇਲੇ ਉਪਲਬਧ ਨਹੀਂ।",
-    mandiUnavailable: "ਮੰਡੀ ਭਾਅ ਇਸ ਵੇਲੇ ਉਪਲਬਧ ਨਹੀਂ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+    mandiUnavailable: "ਮੰਡੀ ਭਾਅ ਸੇਵਾ ਹਾਲੇ ਰੱਖ-ਰਖਾਅ ਅਧੀਨ ਹੈ। ਤੁਸੀਂ ਫ਼ਸਲ ਦੀਆਂ ਬਿਮਾਰੀਆਂ, ਕੀੜੇ-ਮਕੌੜੇ, ਖਾਦਾਂ ਜਾਂ ਮੌਸਮ ਬਾਰੇ ਪੁੱਛ ਸਕਦੇ ਹੋ।",
     mandiPriceUnavailable:
       "{district} ਲਈ {crop} ਦਾ ਭਾਅ ਅਜੇ ਉਪਲਬਧ ਨਹੀਂ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
     ivrMandiAskState:
@@ -266,7 +266,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   or: {
     weatherUnavailable: "ପାଣିପାଗ ବର୍ତ୍ତମାନ ଉପलब्ध ନାହିଁ। କିଛି ସମୟ ପରେ ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ।",
     weatherServiceUnavailable: "ପାଣିପାଗ ସେବା ବର୍ତ୍ତମାନ ଉପलब्ध ନାହିଁ।",
-    mandiUnavailable: "ମଣ୍ଡି ଦର ବର୍ତ୍ତମାନ ଉପलब्ध ନାହିଁ। କିଛି ସମୟ ପରେ ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ।",
+    mandiUnavailable: "ମଣ୍ଡି ଦର ସେବା ବର୍ତ୍ତମାନ ରକ୍ଷଣାବେକ୍ଷଣରେ ଅଛି। ଆପଣ ଫସଲ ରୋଗ, କୀଟ ନିୟନ୍ତ୍ରଣ, ସାର କିମ୍ବା ପାଣିପାଗ ବିଷୟରେ ପଚାରିପାରିବେ।",
     mandiPriceUnavailable:
       "{district} ପାଇଁ {crop} ର ଦର ଏପର୍ଯ୍ୟନ୍ତ ଉପलब्ध ନାହିଁ। କିଛି ସମୟ ପରେ ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ।",
     ivrMandiAskState:
@@ -288,7 +288,7 @@ export const MANDI_WEATHER_I18N: Record<MandiWeatherLangCode, MandiWeatherCopy> 
   as: {
     weatherUnavailable: "বতৰ সদ্যয়ে উপলব্ধ নহয়। কিছু সময়ৰ পাছত পুনৰ চেষ্টা কৰক।",
     weatherServiceUnavailable: "বতৰ সেৱা সদ্যয়ে উপলব্ধ নহয়।",
-    mandiUnavailable: "মাণ্ডিৰ দৰ সদ্যয়ে উপলব্ধ নহয়। কিছু সময়ৰ পাছত পুনৰ চেষ্টা কৰক।",
+    mandiUnavailable: "মাণ্ডিৰ দৰ সেৱা বৰ্তমান ৰক্ষণাবেক্ষণত আছে। আপুনি শস্যৰ বেমাৰ, কীট নিয়ন্ত্ৰণ, সাৰ বা বতৰ সম্পৰ্কে সুধিব পাৰে।",
     mandiPriceUnavailable:
       "{district}ৰ বাবে {crop}ৰ দৰ এতিয়াও উপলব্ধ নহয়। কিছু সময়ৰ পাছত পুনৰ চেষ্টা কৰক।",
     ivrMandiAskState:

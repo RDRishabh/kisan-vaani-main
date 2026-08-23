@@ -378,7 +378,7 @@ async function runAdvisoryStepInner(input: AdvisoryStepInput): Promise<AdvisoryS
     const choice = resolveOptionChoice(farmerText, priorOptions);
     if (choice) {
       const idx = priorOptions.indexOf(choice);
-      if (idx === 2 || /done|bas|dhanyavaad|thank/i.test(choice)) {
+      if (idx === 2 || /done|bas|dhanyavaad|thank|stop|bye|khatam/i.test(choice)) {
         return {
           text: copy.thanksDone,
           source: "gemini",
@@ -387,15 +387,18 @@ async function runAdvisoryStepInner(input: AdvisoryStepInput): Promise<AdvisoryS
           lang: effectiveLang,
         };
       }
-      if (idx === 1 || /mandi|bhav|price/i.test(choice)) {
-        const entry = mandiEntryMenu(channel, effectiveLang);
+      if (idx === 1 || isWeatherIntent(choice) || /weather|mausam|havaman|varsha|rain/i.test(choice)) {
+        const place = extractPlaceFromWeatherQuery(choice);
+        if (place) return weatherResult(place, channel, lang, input);
+        const ask =
+          channel === "sms"
+            ? weatherAsk("sms", effectiveLang)
+            : withIvrRepeatHint(weatherAsk("ivr", effectiveLang), effectiveLang);
         return {
-          text: channel === "ivr" ? withIvrRepeatHint(entry.text, effectiveLang) : entry.text,
-          source: "data.gov.in",
-          phase: "mandi",
-          options: entry.options,
-          mandi: entry.mandi,
-          mandiStep: entry.step,
+          text: ask,
+          source: "openweathermap",
+          phase: "weather",
+          options: [],
           lang: effectiveLang,
         };
       }
@@ -415,32 +418,18 @@ async function runAdvisoryStepInner(input: AdvisoryStepInput): Promise<AdvisoryS
     return weatherResult(farmerText, channel, lang, input);
   }
 
-  if (phase === "mandi") {
-    const mandi = mandiCtx ?? startMandiContext();
-    const result = handleMandiInput(farmerText, mandi, channel, effectiveLang);
-
-    if (result.kind === "price") {
-      const price = await mandiPriceResult(
-        result.commodity,
-        result.district,
-        result.state,
-        channel,
-        lang,
-        baseUrl,
-      );
-      logQuery({
-        channel: logChannel,
-        lang: effectiveLang,
-        query: `mandi ${result.commodity} ${result.district}`,
-        responseSource: price.source,
-        district: result.district,
-        provider: input.provider,
-        callId: input.callId,
-      });
-      return { ...price, mandi: undefined, mandiStep: undefined };
-    }
-
-    return mandiMenuResult(result as MandiMenuHandlerResult, channel, effectiveLang);
+  if (phase === "mandi" || isMandiIntent(farmerText)) {
+    // Mandi Bhav is temporarily paused / under maintenance guardrail
+    const prompt = channel === "ivr"
+      ? withIvrRepeatHint(copy.mandiUnavailable, effectiveLang)
+      : copy.mandiUnavailable;
+    return {
+      text: prompt,
+      source: "gemini",
+      phase: "listening",
+      options: [],
+      lang: effectiveLang,
+    };
   }
 
   // Free-text intents — resolved before Gemini so "weather in Noida" never
@@ -461,19 +450,6 @@ async function runAdvisoryStepInner(input: AdvisoryStepInput): Promise<AdvisoryS
       source: "openweathermap",
       phase: "weather",
       options: [],
-      lang: effectiveLang,
-    };
-  }
-
-  if (isMandiIntent(farmerText)) {
-    const entry = mandiEntryMenu(channel, effectiveLang);
-    return {
-      text: channel === "ivr" ? withIvrRepeatHint(entry.text, effectiveLang) : entry.text,
-      source: "data.gov.in",
-      phase: "mandi",
-      options: entry.options,
-      mandi: entry.mandi,
-      mandiStep: entry.step,
       lang: effectiveLang,
     };
   }

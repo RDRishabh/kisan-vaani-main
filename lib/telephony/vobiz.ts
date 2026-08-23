@@ -72,7 +72,6 @@ function inputTypeAttr(input: VoiceTurn["gather"]): string {
     case "dtmf":
       return "dtmf";
     case "speech":
-      return "speech";
     default:
       return "dtmf speech";
   }
@@ -85,8 +84,8 @@ function gatherElement(turn: VoiceTurn, ctx: RenderContext): string {
     `action="${escapeXml(g.action)}"`,
     `method="POST"`,
     `inputType="${inputTypeAttr(g)}"`,
-    `executionTimeout="${g.timeoutSec ?? 12}"`,
-    `speechEndTimeout="auto"`,
+    `executionTimeout="${g.timeoutSec ?? 30}"`,
+    `speechEndTimeout="3"`,
   ];
   const inner = turn.prompts.map((p) => promptElements(p, ctx)).join("");
   return `<Gather ${attrs.join(" ")}>${inner}</Gather>`;
@@ -99,14 +98,11 @@ export function renderVobizXml(turn: VoiceTurn, ctx: RenderContext): string {
     // Prompts belong inside <Gather> so the caller can barge in with a digit
     // or start speaking before the prompt has finished playing.
     parts.push(gatherElement(turn, ctx));
-    for (const prompt of turn.fallbackPrompts ?? []) {
-      parts.push(promptElements(prompt, ctx));
-    }
   } else {
     for (const prompt of turn.prompts) parts.push(promptElements(prompt, ctx));
+    if (turn.hangup) parts.push("<Hangup/>");
   }
 
-  if (turn.hangup) parts.push("<Hangup/>");
   return `<?xml version="1.0" encoding="UTF-8"?><Response>${parts.join("")}</Response>`;
 }
 
@@ -185,15 +181,36 @@ export const vobizProvider: TelephonyProvider = {
   parseEvent(params) {
     const confidenceRaw = params.SpeechConfidenceScore;
     const confidence = confidenceRaw ? Number.parseFloat(confidenceRaw) : Number.NaN;
+    const digits = (params.Digits ?? params.digits ?? params.dtmf ?? params.DTMF ?? "").trim();
+    const speech = (
+      params.Speech ??
+      params.SpeechResult ??
+      params.speech ??
+      params.speech_result ??
+      params.Transcription ??
+      params.transcription ??
+      params.SpeechText ??
+      params.speech_text ??
+      params.Text ??
+      params.text ??
+      ""
+    ).trim();
+
     return {
-      callId: params.CallUUID || params.CallUuid || "unknown",
-      from: params.From ?? "",
-      to: params.To ?? "",
-      direction: params.Direction ?? "inbound",
-      digits: (params.Digits ?? "").trim(),
-      speech: (params.Speech ?? params.SpeechResult ?? "").trim(),
+      callId:
+        params.CallUUID ||
+        params.CallUuid ||
+        params.call_uuid ||
+        params.CallId ||
+        params.callId ||
+        "unknown",
+      from: params.From ?? params.from ?? params.Caller ?? params.caller ?? "",
+      to: params.To ?? params.to ?? params.Called ?? params.called ?? "",
+      direction: params.Direction ?? params.direction ?? "inbound",
+      digits,
+      speech,
       speechConfidence: Number.isFinite(confidence) ? confidence : null,
-      event: params.Event ?? "",
+      event: params.Event ?? params.event ?? "",
       raw: params,
     };
   },

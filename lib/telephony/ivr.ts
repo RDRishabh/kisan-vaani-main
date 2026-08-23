@@ -107,7 +107,6 @@ function ask(
   opts?: { input?: "dtmf" | "speech" | "both"; step?: IvrStep },
 ): VoiceTurn {
   const lang = session.lang;
-  const copy = getAdvisoryCopy(lang);
   return {
     prompts: [{ text, lang }],
     gather: {
@@ -115,10 +114,9 @@ function ask(
       input: opts?.input ?? "both",
       numDigits: 1,
       speechLang: speechLangFor(lang),
-      timeoutSec: 12,
+      timeoutSec: 30,
     },
-    fallbackPrompts: [{ text: copy.thanksDone, lang }],
-    hangup: true,
+    hangup: false,
   };
 }
 
@@ -282,21 +280,6 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
       return ask(req, session, prompt, { input: "speech" });
     }
     if (digit === "2") {
-      const entry = mandiEntryMenu("ivr", session.lang);
-      session.currentIntent = "mandi";
-      session.currentStep = "mandi";
-      session.state = {
-        history: [],
-        options: [],
-        mandi: entry.mandi,
-        turns: session.state.turns ?? 0,
-      };
-      const prompt = withIvrRepeatHint(entry.text, session.lang);
-      session.state.lastAnswer = prompt;
-      await persist(session);
-      return ask(req, session, prompt, { input: "speech" });
-    }
-    if (digit === "3") {
       session.currentIntent = "weather";
       session.currentStep = "weather";
       session.state = { history: [], options: [], turns: session.state.turns ?? 0 };
@@ -304,6 +287,13 @@ export async function handleIvrTurn(req: IvrRequest): Promise<VoiceTurn> {
       session.state.lastAnswer = prompt;
       await persist(session);
       return ask(req, session, prompt, { input: "speech" });
+    }
+    if (digit === "3") {
+      // Mandi is paused / under maintenance
+      const prompt = withIvrRepeatHint(copy.mandiUnavailable, session.lang);
+      session.state.lastAnswer = prompt;
+      await persist(session);
+      return ask(req, session, prompt, { input: "both" });
     }
   }
 

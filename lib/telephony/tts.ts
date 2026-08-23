@@ -43,7 +43,7 @@ function signingSecret(): string | null {
 }
 
 export function ttsConfigured(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY);
+  return Boolean(process.env.SARVAM_API_KEY || process.env.GEMINI_API_KEY);
 }
 
 function sign(payload: string): string {
@@ -153,18 +153,59 @@ export function pcmToWav(pcm: Buffer): Buffer {
 }
 
 /**
- * Render `text` to a WAV buffer. Returns null when Gemini is unconfigured or
- * every model attempt fails — callers fall back to a provider-native voice
- * rather than dropping the call.
+ * Render `text` to a WAV buffer using Sarvam AI (Indian languages) or Gemini TTS.
  */
 export async function synthesizeWav(text: string, lang: string): Promise<Buffer | null> {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  // 1. Sarvam AI Text-to-Speech (fast, high quality Indian voices)
+  const sarvamKey = process.env.SARVAM_API_KEY;
+  if (sarvamKey) {
+    try {
+      const targetLang = bcp47For(lang);
+      const res = await fetch("https://api.sarvam.ai/text-to-speech", {
+        method: "POST",
+        headers: {
+          "api-subscription-key": sarvamKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          inputs: [trimmed],
+          target_language_code: targetLang,
+          speaker: process.env.SARVAM_TTS_SPEAKER || "anushka",
+          pace: 1.0,
+          speech_sample_rate: 8000,
+          enable_preprocessing: true,
+          model: "bulbul:v2",
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { audios?: string[] };
+        if (data.audios?.[0]) {
+          const buf = Buffer.from(data.audios[0], "base64");
+          if (buf.slice(0, 4).toString("ascii") === "RIFF") {
+            return buf;
+          }
+          return pcmToWav(buf);
+        }
+      } else {
+        const errText = await res.text().catch(() => "");
+        console.error(`sarvam tts failed HTTP ${res.status}:`, errText);
+      }
+    } catch (err) {
+      console.error("sarvam tts error:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  // 2. Fallback to Gemini TTS
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || !text.trim()) return null;
+  if (!apiKey) return null;
 
   const ai = new GoogleGenAI({ apiKey });
-  // The style line keeps the delivery on-register for a farmer helpline and tells
-  // the model which language the script is in, which sharpens pronunciation.
-  const prompt = `Read this ${languageName(lang)} (${bcp47For(lang)}) message aloud for a farmer on a phone helpline. Speak warmly, clearly and unhurried, like a trusted village agriculture officer. Read only the message, add nothing:\n\n${text}`;
+  const prompt = `Read this ${languageName(lang)} (${bcp47For(lang)}) message aloud for a farmer on a phone helpline. Speak warmly, clearly and unhurried, like a trusted village agriculture officer. Read only the message, add nothing:\n\n${trimmed}`;
 
   for (const model of ttsModels()) {
     try {

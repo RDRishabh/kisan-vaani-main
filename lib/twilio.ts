@@ -183,8 +183,18 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
         clearAdvisorySession(phone);
         return [copy.thanksDone];
       }
-      if (idx === 1 || /mandi|bhav|price/i.test(choice)) {
-        return startSmsMandi(phone, effectiveLang);
+      if (idx === 1 || isWeatherIntent(choice) || /weather|mausam|havaman|varsha|rain/i.test(choice)) {
+        const place = extractPlaceFromWeatherQuery(choice);
+        if (place) return smsWeatherReply(phone, place, requestLang);
+        const ask = weatherAsk("sms", effectiveLang);
+        saveAdvisorySession(phone, {
+          history: [],
+          options: [],
+          phase: "weather",
+          lang: effectiveLang,
+          lastAnswer: ask,
+        });
+        return [ask];
       }
       if (idx === 0 || /aur|krishi|samasy|prashn|fasal|another|crop|problem/i.test(choice)) {
         saveAdvisorySession(phone, {
@@ -204,61 +214,9 @@ export async function textAdvisory(body: string, from?: string): Promise<string[
     return smsWeatherReply(phone, body.trim(), requestLang);
   }
 
-  // Mandi — pan-India freeform: district → (state if needed) → crop.
-  if (phase === "mandi") {
-    const mandi = session?.mandi ?? startMandiContext();
-    const result = handleMandiInput(body, mandi, "sms", effectiveLang);
-
-    if (result.kind === "price") {
-      const { text: priceText } = await fetchMandiPriceText(
-        result.commodity,
-        result.state,
-        appBaseUrl(),
-        TEXT_ADVISORY_BUDGET_MS,
-        result.district,
-        effectiveLang,
-      );
-      const follow = followupPrompt("sms", effectiveLang);
-      const fullReply = `${priceText}\n\n${follow.text}`;
-      saveAdvisorySession(phone, {
-        history: session?.history ?? [],
-        options: follow.options,
-        phase: "followup",
-        lang: effectiveLang,
-        lastAnswer: fullReply,
-      });
-      return [priceText, follow.text];
-    }
-
-    const menu = result as MandiMenuHandlerResult;
-    saveAdvisorySession(phone, {
-      history: session?.history ?? [],
-      options: menu.options,
-      phase: "mandi",
-      mandi: menu.mandi,
-      lang: effectiveLang,
-      lastAnswer: menu.text,
-    });
-    return menu.kind === "invalid" ? [menu.text.split("\n\n")[0] ?? menu.text, menu.text] : [menu.text];
-  }
-
-  // Free-text intents — before Gemini clarify (so "Weather in Noida" never becomes a crop menu).
-  if (isWeatherIntent(body)) {
-    const place = extractPlaceFromWeatherQuery(body);
-    if (place) return smsWeatherReply(phone, place, requestLang);
-    const ask = weatherAsk("sms", effectiveLang);
-    saveAdvisorySession(phone, {
-      history: [],
-      options: [],
-      phase: "weather",
-      lang: effectiveLang,
-      lastAnswer: ask,
-    });
-    return [ask];
-  }
-
-  if (isMandiIntent(body)) {
-    return startSmsMandi(phone, effectiveLang);
+  // Mandi — paused / maintenance guardrail
+  if (phase === "mandi" || isMandiIntent(body)) {
+    return [copy.mandiUnavailable];
   }
 
   // Clarify: options don't match — ask them to write freely (no SMS 0-repeat).
