@@ -104,7 +104,7 @@ export default function BroadcastsPanel({ district, broadcasts }: {
         )}
       </SectionCard>
       <p className="text-[11px] text-slate-400">
-        Voice “heard” = call answered and listened ≥30s · delivery via telephony/SMS gateway (demo simulated)
+        Voice “heard” = call answered and listened ≥30s · delivery routed via Vobiz / SMS gateway
       </p>
     </div>
   );

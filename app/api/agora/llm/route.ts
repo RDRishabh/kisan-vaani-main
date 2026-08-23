@@ -105,15 +105,18 @@ function metadataChunk(id: string): string {
     id,
     object: "chat.completion.custom_metadata",
     choices: [],
-    metadata: { interruptable: true },
+    metadata: { interruptable: false },
   };
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
 
-/** Split a reply into short deltas so TTS can start before the text is finished. */
+/** Provide cohesive speech blocks so TTS speaks smoothly without choppy fragments. */
 function speechDeltas(text: string): string[] {
-  const parts = text.match(/[^।.!?\n]+[।.!?]*\s*/gu);
-  return parts?.length ? parts : [text];
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  // Split on strong sentence boundaries if long, otherwise send complete
+  const sentences = trimmed.match(/[^।!?\n]+[।!?\n]*/gu);
+  return sentences?.length ? sentences : [trimmed];
 }
 
 function streamReply(text: string): Response {

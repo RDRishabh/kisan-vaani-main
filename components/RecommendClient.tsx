@@ -265,7 +265,7 @@ export default function RecommendClient() {
             KisanVaani
           </Link>
           <div className="flex items-center gap-4 text-sm">
-            <Link href="/demo" className="text-ink-soft hover:text-forest">Farmer demo</Link>
+            <Link href="/demo" className="text-ink-soft hover:text-forest">Farmer Helpline</Link>
             <Link href="/command" className="text-ink-soft hover:text-forest hidden sm:inline">Command center</Link>
           </div>
         </div>

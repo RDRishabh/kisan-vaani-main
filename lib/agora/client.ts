@@ -102,9 +102,10 @@ export async function joinVoiceChannel(
   let micTrack: IMicrophoneAudioTrack;
   try {
     micTrack = await AgoraRTC.createMicrophoneAudioTrack({
-      AEC: true, // echo cancellation matters — the agent's voice is on the speaker
-      ANS: true,
-      AGC: true,
+      AEC: true, // echo cancellation
+      ANS: true, // automatic noise suppression
+      AGC: true, // automatic gain control
+      encoderConfig: "speech_standard",
     });
   } catch (err) {
     await client.leave().catch(() => {});

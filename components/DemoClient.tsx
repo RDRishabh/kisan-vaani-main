@@ -975,10 +975,9 @@ export default function DemoClient() {
 
       <main className="mx-auto max-w-6xl px-4 py-8">
         <header className="mb-6">
-          <h1 className="font-display text-3xl font-semibold text-forest">Farmer demo</h1>
+          <h1 className="font-display text-3xl font-semibold text-forest">Farmer Helpline & Advisory</h1>
           <p className="text-ink-soft mt-1 max-w-2xl">
-            This simulator reproduces the experience on a <strong>₹1,500 feature phone</strong>. In production the same
-            flows run over an IVR line and SMS gateway; the farmer needs no app and no internet connection.
+            Multilingual agricultural helpline supporting live real-time voice, IVR phone calls, SMS advisories, and crop disease diagnosis.
           </p>
         </header>
 
@@ -1618,7 +1617,7 @@ export default function DemoClient() {
               {mode === "call" && (
                 <ol className="space-y-2.5 text-sm">
                   <li><b>1 · Toll-free IVR</b> — the farmer dials a toll-free 1800 line. Vobiz carries the PSTN leg and posts each turn to our webhook as Voice XML; Twilio is kept as a fallback rail. No cost to the farmer.</li>
-                  <li><b>2 · Speech to text</b> — {lang === "auto" ? <>Gemini ingests the raw audio, detects the language and transcribes it; no language menu is needed <span className="text-leaf-mist/70">(the demo just did this with your microphone)</span></> : <>Bhashini / Google Cloud Speech ASR in 12+ Indic languages <span className="text-leaf-mist/70">(the demo uses your browser&rsquo;s microphone and speech engine)</span></>}.</li>
+                  <li><b>2 · Speech to text</b> — {lang === "auto" ? <>Gemini ingests raw audio, detects the language and transcribes it without requiring manual language selection</> : <>Bhashini / Google Cloud Speech ASR in 12+ Indic languages</>}.</li>
                   <li><b>3 · Gemini reasons</b> — grounded on the Kisan Call Centre Q&amp;A corpus, crop calendar and weather, with guardrailed dosages.</li>
                   <li><b>4 · Text to speech</b> — the advisory is spoken back in the farmer&rsquo;s language on the same call.</li>
                   <li><b>5 · Logged to Kisan Alert</b> — every query feeds district-level outbreak detection. <Link href="/command" className="underline text-turmeric-soft">View the command center</Link></li>

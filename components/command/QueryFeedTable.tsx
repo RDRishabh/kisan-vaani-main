@@ -57,8 +57,8 @@ export default function QueryFeedTable({ district }: { district: string }) {
         const data = (await res.json()) as { queries: LiveQuery[] };
         setLiveRows(
           (data.queries ?? []).map((q) => ({
-            name: q.responseSource === "telephony-live" ? "Live caller" : "Platform user",
-            village: q.responseSource === "telephony-live" ? "via +1 254 272 6372" : "via web demo",
+            name: q.responseSource === "telephony-live" ? "Live caller" : "Portal caller",
+            village: q.responseSource === "telephony-live" ? "via Toll-Free Voice" : "via Web Helpline",
             district: "Sehore",
             state: "Madhya Pradesh",
             channel: q.channel,

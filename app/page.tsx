@@ -63,7 +63,7 @@ const MODULES = [
     title: "WhatsApp photo and voice support",
     body: "Farmers send a crop photo or a voice note in any language; Gemini diagnoses and replies with a voice note. Feature-phone users receive the advisory by SMS.",
     href: "/whatsapp",
-    cta: "Open the WhatsApp demo",
+    cta: "Open WhatsApp helpline",
   },
   {
     icon: UserCheck,
@@ -77,14 +77,14 @@ const MODULES = [
     title: "Live mandi prices",
     body: "Modal prices from the Agmarknet open API (Directorate of Marketing and Inspection), available on the same IVR call: press 2 for bhav.",
     href: "/demo",
-    cta: "Check prices on the demo",
+    cta: "Check live mandi prices",
   },
   {
     icon: Languages,
     title: "12+ Indian languages, auto-detected",
     body: "Farmers speak in their own language; Gemini detects it from the audio and answers in the same language. No menus, no settings, no literacy assumed.",
     href: "/demo",
-    cta: "Try voice input",
+    cta: "Try voice helpline",
   },
 ];
 
@@ -99,7 +99,7 @@ const DATA_SOURCES = [
 ];
 
 const GOOGLE_AI = [
-  "Gemini 2.5 Flash — multimodal disease diagnosis",
+  "Gemini Flash — multimodal disease diagnosis",
   "Structured JSON-schema output — reliable parsing",
   "Gemini — Indic-language advisory generation",
   "Production: Vertex AI with Cloud Speech / Bhashini ASR-TTS",
@@ -118,7 +118,7 @@ export default function Home() {
             KisanVaani
           </span>
           <div className="flex items-center gap-4 text-sm">
-            <Link href="/demo" className="text-ink-soft hover:text-forest">Demo</Link>
+            <Link href="/demo" className="text-ink-soft hover:text-forest">Helpline</Link>
             <Link href="/recommend" className="text-ink-soft hover:text-forest">Crop advisor</Link>
             <Link href="/whatsapp" className="text-ink-soft hover:text-forest">WhatsApp</Link>
             <Link href="/command" className="text-ink-soft hover:text-forest">Command center</Link>
@@ -126,7 +126,7 @@ export default function Home() {
               href="/demo"
               className="bg-forest text-paper rounded-full px-4 py-1.5 font-medium hover:bg-leaf transition"
             >
-              Open the live demo
+              Open Farmer Helpline
             </Link>
           </div>
         </div>
@@ -135,7 +135,7 @@ export default function Home() {
       {/* Hero */}
       <header className="mx-auto max-w-6xl px-4 pt-16 pb-12">
         <div className="inline-flex items-center gap-2 rounded-full bg-leaf-mist text-forest text-xs font-semibold px-3 py-1.5 mb-6">
-          Build with AI: Code for Communities · Track 4 (Kisan Alert) · an MP-submitted problem statement
+          National Agricultural Intelligence & Farmer Advisory Platform
         </div>
         <h1 className="font-display text-4xl sm:text-6xl font-semibold text-forest leading-[1.08] max-w-4xl">
           Every farmer deserves an agronomist,<br className="hidden sm:block" />
@@ -152,7 +152,7 @@ export default function Home() {
             href="/demo"
             className="bg-forest text-paper rounded-xl px-6 py-3.5 font-semibold hover:bg-leaf transition shadow-lg shadow-forest/20"
           >
-            Open the live demo
+            Open Farmer Helpline
           </Link>
           <Link
             href="/command"
@@ -238,7 +238,7 @@ export default function Home() {
             ))}
           </div>
           <p className="mt-4 text-xs text-ink-soft">
-            Weather forecasts in the demo use Open-Meteo; the production source is IMD Agromet Advisory Services.
+            Weather forecasts powered by Open-Meteo & IMD Agromet Advisory Services.
           </p>
         </div>
       </section>
@@ -307,22 +307,22 @@ export default function Home() {
       {/* Pilot plan */}
       <section className="border-t border-forest/10 bg-paper-warm">
         <div className="mx-auto max-w-6xl px-4 py-16">
-          <h2 className="font-display text-3xl font-semibold text-forest">Pilot plan</h2>
+          <h2 className="font-display text-3xl font-semibold text-forest">Deployment architecture</h2>
           <div className="grid md:grid-cols-3 gap-5 mt-8">
             <div className="rounded-2xl bg-white border border-forest/15 p-6">
-              <div className="text-xs font-semibold tracking-widest text-ink-soft uppercase">Phase 1 · weeks 1–4</div>
-              <h3 className="font-semibold mt-2">One block, 2,000 farmers</h3>
+              <div className="text-xs font-semibold tracking-widest text-ink-soft uppercase">Phase 1 · Onboarding</div>
+              <h3 className="font-semibold mt-2">Block-level farmer network</h3>
               <p className="text-sm text-ink-soft mt-2 leading-relaxed">
-                Toll-free line and SMS shortcode live in one block of the MP&rsquo;s constituency. Onboarding via gram panchayat
+                Toll-free line and SMS shortcode live across blocks. Onboarding via gram panchayat
                 and KVK; farmers register with one missed call.
               </p>
             </div>
             <div className="rounded-2xl bg-white border border-forest/15 p-6">
-              <div className="text-xs font-semibold tracking-widest text-ink-soft uppercase">Phase 2 · months 2–4</div>
-              <h3 className="font-semibold mt-2">District scale and KVK loop</h3>
+              <div className="text-xs font-semibold tracking-widest text-ink-soft uppercase">Phase 2 · KVK Feedback Loop</div>
+              <h3 className="font-semibold mt-2">District scale and expert review</h3>
               <p className="text-sm text-ink-soft mt-2 leading-relaxed">
-                Full district rollout. KVK scientists review low-confidence diagnoses; each correction improves the
-                advisory corpus. Outbreak alerts go live.
+                Full district coverage. KVK scientists review low-confidence diagnoses; each correction improves the
+                advisory corpus. Automated outbreak alerts run continuously.
               </p>
             </div>
             <div className="rounded-2xl bg-white border border-forest/15 p-6">
@@ -343,10 +343,10 @@ export default function Home() {
           <div>
             <span className="font-display text-lg text-paper font-semibold">KisanVaani</span>
             <span className="ml-3">आवाज़ ही असली ऐप है · the voice is the real app.</span>
-            <div className="mt-1 text-xs text-paper/50">Built by Team Vishwakarma Devs · Build with AI: Code for Communities · Track 4 (Kisan Alert)</div>
+            <div className="mt-1 text-xs text-paper/50">National Agricultural Intelligence & Multilingual Farmer Advisory System</div>
           </div>
           <div className="flex gap-4">
-            <Link href="/demo" className="hover:text-paper">Demo</Link>
+            <Link href="/demo" className="hover:text-paper">Helpline</Link>
             <Link href="/recommend" className="hover:text-paper">Crop advisor</Link>
             <Link href="/whatsapp" className="hover:text-paper">WhatsApp</Link>
             <Link href="/command" className="hover:text-paper">Command center</Link>

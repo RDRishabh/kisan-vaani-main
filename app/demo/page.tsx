@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import DemoClient from "@/components/DemoClient";
 
 export const metadata: Metadata = {
-  title: "Farmer demo — KisanVaani",
-  description: "Simulated farmer experience: IVR voice call, SMS advisory, and photo diagnosis on a feature phone.",
+  title: "Farmer Helpline — KisanVaani",
+  description: "Live farmer experience: Conversational AI voice helpline, IVR phone call, SMS advisory, and crop disease diagnosis.",
 };
 
 export default function DemoPage() {

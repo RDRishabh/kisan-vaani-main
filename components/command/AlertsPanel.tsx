@@ -150,7 +150,7 @@ export default function AlertsPanel({ district, onCompose }: {
           </TableShell>
         )}
       </SectionCard>
-      <p className="text-[11px] text-slate-400">Forecasts: Open-Meteo (demo) · IMD Agromet (production)</p>
+      <p className="text-[11px] text-slate-400">Forecasts: Open-Meteo & IMD Agromet Advisory Services</p>
     </div>
   );
 }

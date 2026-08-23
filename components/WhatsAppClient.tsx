@@ -694,7 +694,7 @@ export default function WhatsAppClient() {
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <Link href="/demo" className="text-ink-soft hover:text-forest">
-              Live demo
+              Farmer Helpline
             </Link>
             <Link href="/command" className="text-ink-soft hover:text-forest">
               Command center

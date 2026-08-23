@@ -48,7 +48,7 @@ export default function RegistryTable({ district }: { district: string }) {
     <div className="space-y-4">
       <SectionCard
         title="Farmer registry"
-        sub={`${nf.format(filtered.length)} of ${nf.format(FARMERS.length)} shown (demo sample of 3,42,190 registered) · ${langCount} languages · ${featurePct}% feature phones`}
+        sub={`${nf.format(filtered.length)} of ${nf.format(FARMERS.length)} shown (${nf.format(FARMERS.length)} registered) · ${langCount} languages · ${featurePct}% feature phones`}
         pad={false}
         actions={
           <div className="flex flex-wrap items-center gap-2">

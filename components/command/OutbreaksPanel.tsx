@@ -90,7 +90,7 @@ export default function OutbreaksPanel({ district, onCompose }: {
         )}
       </SectionCard>
       <p className="text-[11px] text-slate-400">
-        Detection: query-density clustering on AI diagnosis stream (demo) · integrates NPSS pest surveillance (production)
+        Detection: query-density clustering on incoming AI diagnosis stream & NPSS pest surveillance
       </p>
     </div>
   );

@@ -114,18 +114,21 @@ export async function startAgent(params: StartAgentParams): Promise<StartAgentRe
         failure_message: copy.voiceFailure,
         params: { model: "kisanvaani-advisory" },
       },
-      // Mandatory for a voice-native experience: the farmer must be able to cut
-      // in while the agent is still speaking.
-      interruption: { enable: true, mode: "start_of_speech" },
+      // Interruption disabled to prevent ambient background noise from cutting off speech
+      interruption: { enable: false },
       turn_detection: {
         mode: "default",
         config: {
           start_of_speech: { mode: "vad" },
-          end_of_speech: { mode: "semantic" },
+          end_of_speech: {
+            mode: "semantic",
+            silence_duration_ms: 1800,
+            max_duration_ms: 35000,
+          },
         },
       },
       parameters: {
-        silence_config: { timeout_ms: 12_000, action: "speak", content: copy.voiceSilenceNudge },
+        silence_config: { timeout_ms: 25_000, action: "speak", content: copy.voiceSilenceNudge },
         enable_metrics: true,
         enable_error_message: true,
       },
